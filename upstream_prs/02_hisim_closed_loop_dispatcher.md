@@ -31,10 +31,10 @@ All mechanisms below have been implemented and validated end-to-end in `sglang-a
      - `EXACT_OUTPUT`: emit recorded `output_token_ids[step]` so multi-turn prompt+output KV reuse matches live deterministic greedy decoding token-for-token.
 3. **Non-negative Ridge + KDTree fallback step-latency predictor**:
    - Fit separate non-negative Ridge regressors for `extend` and `decode` phases on 5 scale-normalized batch features `(batch_size, sum_extend_tokens, sum_prefix_tokens, max_seq_len, quadratic_attention_work)` from `sglang-simulator-collect` `schedule_batch.jsonl`.
-   - Enforce convex-hull bounds checking with automatic KDTree nearest-neighbor fallback and explicit `fallback_rate` telemetry so out-of-distribution extrapolations are surfaced rather than silently producing negative or divergent step latencies.
+   - Enforce per-feature min/max bounding-box range checking with automatic KDTree nearest-neighbor fallback and explicit `fallback_rate` telemetry so out-of-distribution extrapolations are surfaced rather than silently producing negative or divergent step latencies.
 4. **Process-isolated runner (`subprocess.run`)**:
    - Because SGLang's runtime context, `StateManager`, and `C_SchedulerHook` retain process-global singletons, running each simulation inside an isolated worker subprocess guarantees bit-for-bit reproducibility across back-to-back policy/capacity sweeps and works cleanly from CLI, scripts, and interactive notebooks.
 
 ## Reference Calibration Results
 
-Calibration accuracy and ablation results comparing this closed-loop HiSim extension against live RTX 4090 SGLang 1.0.0 across `lru`, `slru`, `tlru`, and `priority` are documented in the project README and `reports/calibration_report.md`.
+Calibration accuracy and ablation results comparing this closed-loop HiSim extension against live RTX 4090 SGLang 1.0.0 across `lru`, `slru`, `tlru`, and `priority` are documented in the project README, `reports/matrix_weka_4x5_report.md`, and `reports/heldout_weka_4x3_report.md`.

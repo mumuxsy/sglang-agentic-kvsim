@@ -129,7 +129,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         replayer.run(dataset, output_dir=Path(args.output_dir) if args.output_dir else None)
     )
     print(summary.model_dump_json(indent=2))
-    return 0
+    return 1 if summary.num_failed > 0 else 0
 
 
 def _cmd_simulate(args: argparse.Namespace) -> int:
@@ -142,6 +142,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         per_extend_token_ms=args.per_extend_ms,
         decode_base_ms=args.decode_base_ms,
         per_decode_token_ms=args.per_decode_ms,
+        knn_k=args.knn_k,
     )
     config = SimulationConfig(
         model_path=args.model_path,
@@ -164,7 +165,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         dataset, config, output_dir=Path(args.output_dir) if args.output_dir else None
     )
     print(summary.model_dump_json(indent=2))
-    return 0
+    return 1 if summary.num_failed > 0 else 0
 
 
 def _cmd_baseline_serial(args: argparse.Namespace) -> int:
@@ -180,7 +181,7 @@ def _cmd_baseline_serial(args: argparse.Namespace) -> int:
                 stream.write(rec.model_dump_json() + "\n")
         (out / "summary.json").write_text(summary.model_dump_json(indent=2), encoding="utf-8")
     print(summary.model_dump_json(indent=2))
-    return 0
+    return 1 if summary.num_failed > 0 else 0
 
 
 def _cmd_calibrate(args: argparse.Namespace) -> int:
@@ -314,6 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--output-mode", choices=["fixed_history", "exact_output"], default="fixed_history")
     p_sim.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default="linear")
     p_sim.add_argument("--predictor-artifact", default=None)
+    p_sim.add_argument("--knn-k", type=int, default=3)
     p_sim.add_argument("--base-ms", type=float, default=2.0)
     p_sim.add_argument("--per-extend-ms", type=float, default=0.03)
     p_sim.add_argument("--decode-base-ms", type=float, default=5.0)

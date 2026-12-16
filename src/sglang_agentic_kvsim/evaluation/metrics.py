@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from statistics import fmean, pstdev
+from statistics import fmean, stdev
 
 from sglang_agentic_kvsim.replay import RequestExecutionRecord, RunSummary, summarize_requests
 
@@ -71,13 +71,21 @@ def evaluate_matrix(cells: Sequence[MatrixCellResult]) -> MatrixEvaluationReport
         by_capacity[cell.max_total_tokens].append(cell.abs_error_pp)
     mae = fmean(c.abs_error_pp for c in cells)
     maximum = max(c.abs_error_pp for c in cells)
+    all_valid = all(
+        c.server_num_requests > 0
+        and c.sim_num_requests == c.server_num_requests
+        and c.server_failed == 0
+        and c.sim_failed == 0
+        for c in cells
+    )
+    passes_gate = all_valid and mae <= 2 and maximum <= 5
     return MatrixEvaluationReport(
         cells=list(cells),
         mae_pp=mae,
         max_abs_error_pp=maximum,
-        passes_gate=mae <= 2 and maximum <= 5,
-        passes_excellence=mae <= 1,
-        passes_stretch_0_3pp=mae <= 0.3,
+        passes_gate=passes_gate,
+        passes_excellence=passes_gate and mae <= 1,
+        passes_stretch_0_3pp=passes_gate and mae <= 0.3,
         per_policy_mae_pp={key: fmean(values) for key, values in by_policy.items()},
         per_capacity_mae_pp={key: fmean(values) for key, values in by_capacity.items()},
     )
@@ -87,4 +95,8 @@ def summarize_repeat_runs(run_summaries: Sequence[RunSummary]) -> dict[str, floa
     if not run_summaries:
         raise ValueError("At least one repeat run is required")
     rates = [100 * run.token_weighted_hit_rate for run in run_summaries]
-    return {"mean_pp": fmean(rates), "std_pp": pstdev(rates), "range_pp": max(rates) - min(rates)}
+    return {
+        "mean_pp": fmean(rates),
+        "std_pp": stdev(rates) if len(rates) > 1 else 0.0,
+        "range_pp": max(rates) - min(rates),
+    }

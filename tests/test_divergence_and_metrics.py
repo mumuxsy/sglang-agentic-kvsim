@@ -90,6 +90,16 @@ def test_matrix_breakdowns_and_boundaries():
     assert not evaluate_matrix(
         [cell("lru", 128, 0.5, 0.551), cell("slru", 128, 0.5, 0.5), cell("lru", 256, 0.5, 0.5)]
     ).passes_gate
+    outlier_matrix = evaluate_matrix(
+        [cell("lru", 128, 0.5, 0.56)] + [cell("slru", 128 + i, 0.5, 0.5) for i in range(7)]
+    )
+    assert outlier_matrix.mae_pp == pytest.approx(0.75)
+    assert not outlier_matrix.passes_gate
+    assert not outlier_matrix.passes_excellence
+    failed_cell = compare_runs(summary(0.0, failed=1), summary(0.0, failed=0))
+    failed_matrix = evaluate_matrix([failed_cell])
+    assert not failed_matrix.passes_gate
+    assert not failed_matrix.passes_excellence
     assert evaluate_matrix([cell("lru", 128, 0.5, 0.51)]).passes_excellence
     assert evaluate_matrix([cell("lru", 128, 0.5, 0.503)]).passes_stretch_0_3pp
     with pytest.raises(ValueError):
@@ -98,7 +108,7 @@ def test_matrix_breakdowns_and_boundaries():
 
 def test_repeat_dispersion_in_percentage_points():
     assert summarize_repeat_runs([summary(0.49), summary(0.51)]) == pytest.approx(
-        {"mean_pp": 50, "std_pp": 1, "range_pp": 2}
+        {"mean_pp": 50, "std_pp": 2**0.5, "range_pp": 2}
     )
     assert summarize_repeat_runs([summary(0.6)])["std_pp"] == 0
 

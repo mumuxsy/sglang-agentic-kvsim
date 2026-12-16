@@ -68,11 +68,13 @@ def _wait_ready(url: str, proc: subprocess.Popen[bytes], log_path: Path, timeout
     raise TimeoutError(f"Timed out waiting for SGLang server:\n{tail}")
 
 
-def _warmup_server(url: str) -> None:
+def _warmup_server(url: str, max_total_tokens: int) -> None:
+    chunk = min(2048, max(64, (max_total_tokens // 4 // 16) * 16))
+    short = min(256, chunk)
     prompts = (
-        ([100] * 256, 4),
-        ([200] * 2048, 4),
-        ([200] * 2048 + [300] * 2048, 4),
+        ([100] * short, 4),
+        ([200] * chunk, 4),
+        ([200] * chunk + [300] * chunk, 4),
     )
     for input_ids, out_len in prompts:
         payload = json.dumps(
@@ -193,7 +195,7 @@ def _run_server_cell(
         )
         try:
             _wait_ready(url, proc, log_path)
-            _warmup_server(url)
+            _warmup_server(url, max_total_tokens)
             for idx in range(repeats):
                 out_dir = cell_dir / "server" if idx == 0 else cell_dir / f"server_repeat_{idx}"
                 records, summary = asyncio.run(replayer.run(dataset, output_dir=out_dir))
@@ -244,6 +246,7 @@ def main() -> int:
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--predictor-artifact", required=True)
     parser.add_argument("--predictor-kind", choices=["calibrated_ml", "replay_knn"], default="calibrated_ml")
+    parser.add_argument("--knn-k", type=int, default=3)
     parser.add_argument("--policies", nargs="+", default=["lru", "slru", "tlru", "priority"])
     parser.add_argument("--capacities", type=int, nargs="+", default=[28672, 40960, 57344, 73728, 90112])
     parser.add_argument("--repeat-cells", nargs="*", default=["lru@28672", "slru@40960", "priority@40960"])
@@ -267,6 +270,12 @@ def main() -> int:
     calibrated_predictor = PredictorConfig(
         kind=PredictorKind(args.predictor_kind),
         artifact_path=args.predictor_artifact,
+        knn_k=args.knn_k,
+    )
+    sim_dir_name = (
+        f"sim_{args.predictor_kind}_k{args.knn_k}"
+        if args.predictor_kind == "replay_knn"
+        else f"sim_{args.predictor_kind}"
     )
     linear_predictor = PredictorConfig(kind=PredictorKind.LINEAR)
 
@@ -338,7 +347,7 @@ def main() -> int:
                     "range_pp": round(max(rates_pp) - min(rates_pp), 4),
                 }
 
-            cal_dir = cell_dir / "sim_calibrated"
+            cal_dir = cell_dir / sim_dir_name
             if args.skip_existing and (cal_dir / "summary.json").is_file():
                 cal_records, cal_summary = _load_saved_run(cal_dir)
             else:

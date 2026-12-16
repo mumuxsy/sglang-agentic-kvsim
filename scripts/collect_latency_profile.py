@@ -65,11 +65,13 @@ def _wait_ready(url: str, proc: subprocess.Popen[bytes], log_path: Path, timeout
     raise TimeoutError(f"Timed out waiting for collection server:\n{tail}")
 
 
-def _warmup_server(url: str) -> None:
+def _warmup_server(url: str, max_total_tokens: int) -> None:
+    chunk = min(2048, max(64, (max_total_tokens // 4 // 16) * 16))
+    short = min(256, chunk)
     prompts = (
-        ([100] * 256, 4),
-        ([200] * 2048, 4),
-        ([200] * 2048 + [300] * 2048, 4),
+        ([100] * short, 4),
+        ([200] * chunk, 4),
+        ([200] * chunk + [300] * chunk, 4),
     )
     for input_ids, out_len in prompts:
         payload = json.dumps(
@@ -149,7 +151,7 @@ def _collect_pass(
         )
         try:
             _wait_ready(url, proc, log_path)
-            _warmup_server(url)
+            _warmup_server(url, max_total_tokens)
             _post_admin(url, "/flush_cache")
             _post_admin(url, "/start_profile")
             replayer = ClosedLoopReplayer(
@@ -182,6 +184,33 @@ def _collect_pass(
                 if row.get("request_infos"):
                     rows.append(row)
     return rows
+
+
+def _filter_cold_start_outliers(
+    steps: list[dict], max_residual_ratio: float
+) -> tuple[list[dict], int]:
+    if max_residual_ratio <= 0 or len(steps) < 10:
+        return steps, 0
+    with tempfile.TemporaryDirectory(prefix="kvsim_outlier_") as tmp:
+        artifact = Path(tmp) / "raw.json"
+        fit_calibrated_latency_model(steps, artifact)
+        model = CalibratedBatchLatencyModel(
+            PredictorConfig(kind=PredictorKind.CALIBRATED_ML, artifact_path=str(artifact))
+        )
+        kept: list[dict] = []
+        dropped = 0
+        for row in steps:
+            lengths = [
+                (r["extend_input_len"], r["prefix_indices_len"]) for r in row["request_infos"]
+            ]
+            is_extend = bool(row.get("prefill_count", int(row["forward_mode"] in (1, 3))))
+            actual_ms = float(row["iter_latency"]) * 1000.0
+            pred_ms = model.predict_ms(is_extend, lengths)
+            if actual_ms > max_residual_ratio * pred_ms:
+                dropped += 1
+            else:
+                kept.append(row)
+    return kept, dropped
 
 
 def _evaluate_fit(steps: list[dict]) -> dict[str, dict[str, float | int]]:
@@ -236,6 +265,7 @@ def main() -> int:
     parser.add_argument("--page-size", type=int, default=16)
     parser.add_argument("--chunked-prefill-size", type=int, default=2048)
     parser.add_argument("--mem-fraction-static", type=float, default=0.88)
+    parser.add_argument("--max-outlier-ratio", type=float, default=4.0)
     parser.add_argument("--steps-output", required=True)
     parser.add_argument("--model-output", required=True)
     parser.add_argument("--metrics-output", required=True)
@@ -262,12 +292,18 @@ def main() -> int:
         for row in all_steps:
             stream.write(json.dumps(row) + "\n")
 
-    val_metrics = _evaluate_fit(all_steps)
-    artifact = fit_calibrated_latency_model(all_steps, Path(args.model_output))
+    clean_steps, outliers_excluded = _filter_cold_start_outliers(
+        all_steps, args.max_outlier_ratio
+    )
+    val_metrics = _evaluate_fit(clean_steps)
+    artifact = fit_calibrated_latency_model(clean_steps, Path(args.model_output))
     summary = {
-        "total_steps": len(all_steps),
+        "total_raw_steps": len(all_steps),
+        "cold_start_jit_steps_excluded": outliers_excluded,
+        "outlier_rule": f"actual_ms > {args.max_outlier_ratio} * initial_ridge_pred_ms",
+        "total_steady_state_steps": len(clean_steps),
         "capacities": args.capacities,
-        "dataset": args.dataset,
+        "dataset": Path(args.dataset).name,
         "modes": {
             mode: {
                 "unique_compositions": len(payload["table_ms"]),

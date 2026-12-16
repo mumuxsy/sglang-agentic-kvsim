@@ -307,3 +307,20 @@ def test_decimal_join_boundary_is_strict(weka: dict[str, Any]) -> None:
     main, child = convert_weka_record_to_sessions(weka, 0, WekaConversionOptions())
     assert main.turns[1].wait_for_session_ids == []
     assert main.turns[2].wait_for_session_ids == [child.session_id]
+
+
+def test_upstream_sglang_agentic_trace_loader_compat(tmp_path: Path) -> None:
+    mod = pytest.importorskip("sglang.benchmark.datasets.agentic_trace")
+    dataset = build_synthetic_reconciliation_dataset()
+    exported_path = tmp_path / "exported_agentic.json"
+    export_sglang_agentic_trace_json(dataset, exported_path)
+    loader = mod.AgenticTraceDataset(
+        dataset_path=str(exported_path),
+        num_requests=0,
+        fixed_output_len=32,
+        offset=0,
+        max_turns=None,
+    )
+    rows = loader.load(tokenizer=None)
+    assert len(rows) == len(dataset.sessions)
+    assert sum(len(row.prompt) for row in rows) == dataset.total_turns()

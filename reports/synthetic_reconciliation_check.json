@@ -1,0 +1,35 @@
+{
+  "dataset": "synthetic_reconciliation.json",
+  "policy": "lru",
+  "max_total_tokens": 1024,
+  "page_size": 16,
+  "server": {
+    "num_requests": 16,
+    "num_failed": 0,
+    "total_prompt_tokens": 5888,
+    "total_cached_tokens": 1024,
+    "token_weighted_hit_rate_pct": 17.3913,
+    "prometheus_delta_hit_rate_pct": 17.3913
+  },
+  "simulator": {
+    "num_requests": 16,
+    "num_failed": 0,
+    "total_prompt_tokens": 5888,
+    "total_cached_tokens": 1152,
+    "token_weighted_hit_rate_pct": 19.5652
+  },
+  "abs_error_pp": 2.173913043478,
+  "first_divergence": {
+    "turn_id": "main:2",
+    "server_cached_tokens": 0,
+    "sim_cached_tokens": 64,
+    "delta_tokens": 64,
+    "server_submit_time_s": 0.6426179159898311,
+    "sim_submit_time_s": 0.525671786287648,
+    "evictable_size": 832,
+    "protected_size": 64,
+    "free_tokens": 128,
+    "evicted_tokens_before_admit": 1600
+  },
+  "per_request_exact_matches": 14
+}

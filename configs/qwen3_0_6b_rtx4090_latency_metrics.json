@@ -1,6 +1,7 @@
 {
   "total_raw_steps": 4491,
   "cold_start_jit_steps_excluded": 4,
+  "outlier_rule": "actual_ms > 4.0 * initial_ridge_pred_ms",
   "total_steady_state_steps": 4487,
   "capacities": [
     32768,

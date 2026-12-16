@@ -142,10 +142,10 @@ class ClosedLoopReplayer:
                     await done[session.spawn_after_turn_id].wait()
                     await asyncio.sleep(session.spawn_delay_s)
                 for turn in session.turns:
-                    if turn.turn_index:
-                        await asyncio.sleep(turn.think_time_s)
                     for parent in dependencies[turn.turn_id]:
                         await done[parent].wait()
+                    if turn.turn_index and turn.think_time_s > 0:
+                        await asyncio.sleep(turn.think_time_s)
                     async with limit:
                         record = await self._request(
                             http, session, turn, previous, codec, history, server.model_path, start

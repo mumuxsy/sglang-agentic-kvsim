@@ -318,4 +318,29 @@ def test_unavailable_metrics_are_reported_without_losing_requests():
     assert records[0].success and summary.token_weighted_hit_rate == 0.5
     assert summary.prometheus_delta_hit_rate is summary.gauge_mean_hit_rate is None
     assert len(summary.extra["metric_errors"]) == 2
+
+
+def test_join_waits_for_subagents_before_think_time():
+    mock = MockServer()
+    parent = session(
+        "p",
+        [
+            turn("p0", 0),
+            turn("p1", 1, think_time_s=0.05, wait_for_session_ids=["c"]),
+        ],
+    )
+    child = session(
+        "c",
+        [turn("c0", 0)],
+        role="subagent",
+        parent_session_id="p",
+        spawn_after_turn_id="p0",
+        spawn_delay_s=0.04,
+    )
+    records, summary = asyncio.run(
+        mock.replay(dataset(parent, child), flush_before_run=False, scrape_metrics=False)
+    )
+    assert summary.num_failed == 0
+    by_id = {r.turn_id: r for r in records}
+    assert by_id["p1"].submit_time_s - by_id["c0"].finish_time_s >= 0.045
     assert all("503" in error for error in summary.extra["metric_errors"])

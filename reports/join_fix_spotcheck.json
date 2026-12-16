@@ -1,0 +1,11 @@
+{
+  "dataset": "weka_eval_heldout",
+  "policy": "slru",
+  "max_total_tokens": 65536,
+  "note": "Post join-before-think-time alignment spot check",
+  "server_hit_rate_pct": 60.6393,
+  "prometheus_delta_hit_rate_pct": 60.6393,
+  "sim_hit_rate_pct": 59.5133,
+  "signed_error_pp": -1.126,
+  "abs_error_pp": 1.126
+}

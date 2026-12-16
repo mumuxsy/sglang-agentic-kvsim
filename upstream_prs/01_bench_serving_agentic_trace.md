@@ -59,5 +59,5 @@ All existing OpenHands / SWE-smith `agentic-trace` JSON files remain 100% valid 
 ## Verification Plan
 
 - Existing `AgenticTraceDataset` unit tests pass unmodified when optional fields are omitted.
-- Exported `data/sample/weka_mini_sglang_agentic_trace.json` loads directly through `AgenticTraceDataset.load()` without error (verified in `tests/test_trace_and_codec.py`).
-- Closed-loop timing test verifies `submit(t_1) >= finish(t_0) + think_time_s` against a mock chat server.
+- Exported JSON format loads directly through upstream `sglang.benchmark.datasets.agentic_trace.AgenticTraceDataset.load()` without error (verified in `tests/test_trace_and_codec.py::test_upstream_sglang_agentic_trace_loader_compat` when `sglang` is installed; exact block-hash KV cache reconciliation uses the `/generate` `input_ids` path rather than synthetic placeholder chat text).
+- Closed-loop timing test verifies `submit(t_1) >= max(finish(parents)) + think_time_s` against a mock chat server.

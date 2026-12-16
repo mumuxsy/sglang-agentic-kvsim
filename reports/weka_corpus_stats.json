@@ -1,0 +1,16 @@
+{
+  "source_dataset": "semianalysisai/cc-traces-weka-062126-256k",
+  "num_traces": 393,
+  "main_requests": 28444,
+  "subagent_groups": 1697,
+  "subagent_requests": 39822,
+  "total_model_requests": 68266,
+  "subagent_request_ratio": 0.583336,
+  "max_input_tokens": 255808,
+  "main_adjacent_pairs": 28051,
+  "main_strict_append_ratio": 0.857474,
+  "main_partial_branch_ratio": 0.054187,
+  "main_zero_overlap_ratio": 0.06506,
+  "main_length_rollback_ratio": 0.062351,
+  "main_non_monotonic_ratio": 0.142526
+}

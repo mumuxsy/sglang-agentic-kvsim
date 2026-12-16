@@ -1,0 +1,284 @@
+{
+  "splits": {
+    "weka_calib_train": {
+      "path": "weka_calib_train.jsonl.gz",
+      "trace_indices": [
+        111,
+        52,
+        128,
+        137,
+        210
+      ],
+      "trace_ids": [
+        "4b433e21f63822412e0f27d5473da9ea1322",
+        "1cdb6c60ce49f7b74ab6cf59051bab7591e6",
+        "528995cdde1ebf15ccf0b79aec42dba31ce2",
+        "57f2a77e2d331c0bd73b6fcf3157d48b4190",
+        "82cba15c64ba6bf065188e845a44f3a0815d"
+      ],
+      "sha256": "a095f4282785c65644a430b83b598a58b408cdc095307029bde503118f7e0d40",
+      "stats": {
+        "num_sessions": 45,
+        "num_main_sessions": 5,
+        "num_subagent_sessions": 40,
+        "total_turns": 126,
+        "total_input_tokens": 2177664,
+        "total_output_tokens": 3943,
+        "adjacent_pairs": 81,
+        "strict_append_ratio": 0.5555555555555556,
+        "partial_branch_ratio": 0.012345679012345678,
+        "zero_overlap_ratio": 0.4074074074074074,
+        "length_rollback_ratio": 0.14814814814814814,
+        "isl": {
+          "p50": 22016.0,
+          "p90": 24160.0,
+          "p95": 24320.0,
+          "p99": 24448.0
+        },
+        "osl": {
+          "p50": 32.0,
+          "p90": 32.0,
+          "p95": 32.0,
+          "p99": 32.0
+        },
+        "think_time_s": {
+          "p50": 0.0,
+          "p90": 0.13984999999918513,
+          "p95": 0.3,
+          "p99": 0.3
+        }
+      }
+    },
+    "weka_eval_matrix": {
+      "path": "weka_eval_matrix.jsonl.gz",
+      "trace_indices": [
+        4,
+        183,
+        154,
+        58,
+        148,
+        215
+      ],
+      "trace_ids": [
+        "02bc0afb13f7a2d9efa86c28511261d85c0e",
+        "7498029bdea4c18e5572e1e616fa9dff6068",
+        "61c4d4d16f2ff84b31dc5970560c55d07dc7",
+        "20c87b0b00ac5895cc4528c971b71cce3960",
+        "5df1df5ca50cef4a3c01d7b3e281e2c852f1",
+        "89629bb87e4c39185e192ade167a8ff4092b"
+      ],
+      "sha256": "9159faa59a3db82c54d41820b73aeaa6b302a55f43f81d60760ea8d54839cf22",
+      "stats": {
+        "num_sessions": 31,
+        "num_main_sessions": 6,
+        "num_subagent_sessions": 25,
+        "total_turns": 163,
+        "total_input_tokens": 2589952,
+        "total_output_tokens": 5171,
+        "adjacent_pairs": 132,
+        "strict_append_ratio": 0.6590909090909091,
+        "partial_branch_ratio": 0.17424242424242425,
+        "zero_overlap_ratio": 0.1590909090909091,
+        "length_rollback_ratio": 0.09090909090909091,
+        "isl": {
+          "p50": 18176.0,
+          "p90": 22771.200000000004,
+          "p95": 23225.6,
+          "p99": 24216.32
+        },
+        "osl": {
+          "p50": 32.0,
+          "p90": 32.0,
+          "p95": 32.0,
+          "p99": 32.0
+        },
+        "think_time_s": {
+          "p50": 0.02160000000000011,
+          "p90": 0.2154700000000595,
+          "p95": 0.28398500000109056,
+          "p99": 0.3
+        }
+      }
+    },
+    "weka_eval_heldout": {
+      "path": "weka_eval_heldout.jsonl.gz",
+      "trace_indices": [
+        182,
+        360,
+        155,
+        6
+      ],
+      "trace_ids": [
+        "748b75ff61b2e460c3a0da7db15be271afa0",
+        "e4651429d2af8cb77124d4315de492809f70",
+        "61e3eb63c3a5bb497d6857c036d11e1d225d",
+        "0470d446a4514dfe0c6ad0be92853bd13287"
+      ],
+      "sha256": "f2cd3f648c2d74096bef889f06ee3d700d33ab44bd98f07ef8db2926d138c4c7",
+      "stats": {
+        "num_sessions": 20,
+        "num_main_sessions": 4,
+        "num_subagent_sessions": 16,
+        "total_turns": 59,
+        "total_input_tokens": 880960,
+        "total_output_tokens": 1794,
+        "adjacent_pairs": 39,
+        "strict_append_ratio": 0.5641025641025641,
+        "partial_branch_ratio": 0.1794871794871795,
+        "zero_overlap_ratio": 0.2564102564102564,
+        "length_rollback_ratio": 0.10256410256410256,
+        "isl": {
+          "p50": 19968.0,
+          "p90": 23936.0,
+          "p95": 24140.8,
+          "p99": 24336.64
+        },
+        "osl": {
+          "p50": 32.0,
+          "p90": 32.0,
+          "p95": 32.0,
+          "p99": 32.0
+        },
+        "think_time_s": {
+          "p50": 0.0,
+          "p90": 0.24092000000004213,
+          "p95": 0.3,
+          "p99": 0.3
+        }
+      }
+    },
+    "weka_256k_cpu_scale": {
+      "path": "weka_256k_cpu_scale.jsonl.gz",
+      "trace_indices": [
+        0,
+        2,
+        3,
+        5
+      ],
+      "trace_ids": [
+        "002001296e8a8c38ad9d7cc436d691afc602",
+        "00ca01c4aaeccee751ae6285beb54dea262f",
+        "0196085d85d2075a50b74cd8795ffbdcea9a",
+        "03e110ac6921c2fe9ac7772a9654314a2beb"
+      ],
+      "sha256": "58d5480c9b779de69bbf79ad1c2280ccbf8b6c4c1a480b63357c0ffe4c664aaf",
+      "stats": {
+        "num_sessions": 21,
+        "num_main_sessions": 4,
+        "num_subagent_sessions": 17,
+        "total_turns": 167,
+        "total_input_tokens": 11976704,
+        "total_output_tokens": 5236,
+        "adjacent_pairs": 146,
+        "strict_append_ratio": 0.9315068493150684,
+        "partial_branch_ratio": 0.00684931506849315,
+        "zero_overlap_ratio": 0.04794520547945205,
+        "length_rollback_ratio": 0.0136986301369863,
+        "isl": {
+          "p50": 64128.0,
+          "p90": 131481.6,
+          "p95": 157779.19999999995,
+          "p99": 206714.88
+        },
+        "osl": {
+          "p50": 32.0,
+          "p90": 32.0,
+          "p95": 32.0,
+          "p99": 32.0
+        },
+        "think_time_s": {
+          "p50": 0.003249999999979991,
+          "p90": 0.4062500000000009,
+          "p95": 0.5,
+          "p99": 0.5
+        }
+      }
+    },
+    "weka_mini": {
+      "path": "weka_mini.jsonl.gz",
+      "trace_indices": [
+        182,
+        360,
+        148
+      ],
+      "trace_ids": [
+        "748b75ff61b2e460c3a0da7db15be271afa0",
+        "e4651429d2af8cb77124d4315de492809f70",
+        "5df1df5ca50cef4a3c01d7b3e281e2c852f1"
+      ],
+      "sha256": "e048298ddb89e68efe853c9172c66621daceea99850968efb312f9ecdcf5b4a4",
+      "stats": {
+        "num_sessions": 13,
+        "num_main_sessions": 3,
+        "num_subagent_sessions": 10,
+        "total_turns": 39,
+        "total_input_tokens": 595264,
+        "total_output_tokens": 1178,
+        "adjacent_pairs": 26,
+        "strict_append_ratio": 0.5384615384615384,
+        "partial_branch_ratio": 0.4230769230769231,
+        "zero_overlap_ratio": 0.038461538461538464,
+        "length_rollback_ratio": 0.07692307692307693,
+        "isl": {
+          "p50": 18112.0,
+          "p90": 23936.0,
+          "p95": 24025.6,
+          "p99": 24375.04
+        },
+        "osl": {
+          "p50": 32.0,
+          "p90": 32.0,
+          "p95": 32.0,
+          "p99": 32.0
+        },
+        "think_time_s": {
+          "p50": 0.0,
+          "p90": 0.3,
+          "p95": 0.3,
+          "p99": 0.3
+        }
+      }
+    },
+    "synthetic_reconciliation": {
+      "path": "synthetic_reconciliation.json",
+      "sha256": "9fe0e03200651c2fc0852b7c5b6801bdf033c85a9ef8ea2a1e810a86fc6d0cea",
+      "stats": {
+        "num_sessions": 4,
+        "num_main_sessions": 2,
+        "num_subagent_sessions": 2,
+        "total_turns": 16,
+        "total_input_tokens": 5888,
+        "total_output_tokens": 128,
+        "adjacent_pairs": 12,
+        "strict_append_ratio": 0.16666666666666666,
+        "partial_branch_ratio": 0.25,
+        "zero_overlap_ratio": 0.5833333333333334,
+        "length_rollback_ratio": 0.08333333333333333,
+        "isl": {
+          "p50": 416.0,
+          "p90": 512.0,
+          "p95": 512.0,
+          "p99": 512.0
+        },
+        "osl": {
+          "p50": 8.0,
+          "p90": 8.0,
+          "p95": 8.0,
+          "p99": 8.0
+        },
+        "think_time_s": {
+          "p50": 0.01,
+          "p90": 0.01,
+          "p95": 0.01,
+          "p99": 0.01
+        }
+      }
+    }
+  },
+  "sglang_agentic_trace_export": {
+    "path": "weka_mini_sglang_agentic_trace.json",
+    "sha256": "503339509089165c1571a63d239823345531575a48045cc9e1bd0a24552d807a",
+    "num_conversations": 13,
+    "total_turns": 39
+  }
+}
