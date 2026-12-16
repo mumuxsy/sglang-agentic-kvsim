@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from sglang_agentic_kvsim.trace.schema import OutputReconciliationMode
+
+
+class EvictionPolicy(StrEnum):
+    LRU = "lru"
+    SLRU = "slru"
+    TLRU = "tlru"
+    PRIORITY = "priority"
+
+
+class PredictorKind(StrEnum):
+    LINEAR = "linear"
+    CALIBRATED_ML = "calibrated_ml"
+    REPLAY_KNN = "replay_knn"
+
+
+class PredictorConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: PredictorKind = PredictorKind.LINEAR
+    artifact_path: str | None = None
+    base_ms: float = Field(default=2.0, ge=0.0)
+    per_extend_token_ms: float = Field(default=0.03, ge=0.0)
+    per_decode_token_ms: float = Field(default=0.0005, ge=0.0)
+    decode_base_ms: float = Field(default=5.0, ge=0.0)
+    knn_k: int = Field(default=3, ge=1)
+
+
+class SimulationConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model_path: str
+    tokenizer_path: str | None = None
+    eviction_policy: EvictionPolicy = EvictionPolicy.LRU
+    eviction_policy_config: dict[str, Any] | None = None
+    max_total_tokens: int = Field(gt=0)
+    page_size: int = Field(default=16, gt=0)
+    chunked_prefill_size: int | None = 2048
+    max_prefill_tokens: int | None = 16384
+    max_running_requests: int | None = 64
+    schedule_policy: str = "fcfs"
+    schedule_conservativeness: float = Field(default=1.0, gt=0.0)
+    enable_priority_scheduling: bool = False
+    disable_overlap_schedule: bool = True
+    enable_session_radix_cache: bool = False
+    output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY
+    ignore_cpu_overhead: bool = True
+    record_cache_diagnostics: bool = True
+    predictor: PredictorConfig = Field(default_factory=PredictorConfig)
+
+    @model_validator(mode="after")
+    def validate_policy_config(self) -> SimulationConfig:
+        if self.eviction_policy == EvictionPolicy.TLRU:
+            cfg = self.eviction_policy_config or {}
+            threshold = cfg.get("threshold")
+            next_est = cfg.get("next_prompt_estimate")
+            if threshold is None or next_est is None or threshold <= next_est or next_est < 0:
+                raise ValueError(
+                    "TLRU requires eviction_policy_config with threshold > next_prompt_estimate >= 0"
+                )
+        if self.eviction_policy == EvictionPolicy.SLRU and self.eviction_policy_config:
+            protected = self.eviction_policy_config.get("protected_threshold", 2)
+            if protected < 1:
+                raise ValueError(f"SLRU protected_threshold must be >= 1, got {protected}")
+        return self
