@@ -285,24 +285,9 @@ def main() -> int:
     divergences = {}
     repeat_stats: dict[str, Any] = {}
 
-    for cap in args.capacities:
-        serial_summary_for_cap: RunSummary | None = None
-        if args.run_ablations:
-            serial_dir = out_root / f"serial_baseline_cap_{cap}"
-            if args.skip_existing and (serial_dir / "summary.json").is_file():
-                _, serial_summary_for_cap = _load_saved_run(serial_dir)
-            else:
-                s_recs, serial_summary_for_cap = run_naive_serial_lru_baseline(
-                    dataset, max_total_tokens=cap, page_size=args.page_size
-                )
-                serial_dir.mkdir(parents=True, exist_ok=True)
-                with (serial_dir / "records.jsonl").open("w", encoding="utf-8") as stream:
-                    for r in s_recs:
-                        stream.write(r.model_dump_json() + "\n")
-                (serial_dir / "summary.json").write_text(
-                    serial_summary_for_cap.model_dump_json(indent=2), encoding="utf-8"
-                )
+    serial_cache: dict[int, RunSummary] = {}
 
+    for cap in args.capacities:
         for policy in args.policies:
             spec = DEFAULT_POLICIES[policy]
             key = f"{policy}@{cap}"
@@ -385,18 +370,35 @@ def main() -> int:
                     )
                 lin_cell = compare_runs(srv_summary, lin_summary, server_repeat_std_pp=repeat_std_pp)
                 linear_cells.append(lin_cell)
-                if serial_summary_for_cap is not None:
-                    serial_for_policy = serial_summary_for_cap.model_copy(
-                        update={"policy": srv_summary.policy}
-                    )
-                    ser_cell = compare_runs(
-                        srv_summary, serial_for_policy, server_repeat_std_pp=repeat_std_pp
-                    )
-                    serial_cells.append(ser_cell)
-                    extra_msg = (
-                        f" | linear_err={lin_cell.abs_error_pp:.3f}pp"
-                        f" | serial_err={ser_cell.abs_error_pp:.3f}pp"
-                    )
+                eff_cap = srv_summary.max_total_tokens
+                serial_summary_for_cap = serial_cache.get(eff_cap)
+                if serial_summary_for_cap is None:
+                    serial_dir = out_root / f"serial_baseline_cap_{eff_cap}"
+                    if args.skip_existing and (serial_dir / "summary.json").is_file():
+                        _, serial_summary_for_cap = _load_saved_run(serial_dir)
+                    else:
+                        s_recs, serial_summary_for_cap = run_naive_serial_lru_baseline(
+                            dataset, max_total_tokens=eff_cap, page_size=args.page_size
+                        )
+                        serial_dir.mkdir(parents=True, exist_ok=True)
+                        with (serial_dir / "records.jsonl").open("w", encoding="utf-8") as stream:
+                            for r in s_recs:
+                                stream.write(r.model_dump_json() + "\n")
+                        (serial_dir / "summary.json").write_text(
+                            serial_summary_for_cap.model_dump_json(indent=2), encoding="utf-8"
+                        )
+                    serial_cache[eff_cap] = serial_summary_for_cap
+                serial_for_policy = serial_summary_for_cap.model_copy(
+                    update={"policy": srv_summary.policy}
+                )
+                ser_cell = compare_runs(
+                    srv_summary, serial_for_policy, server_repeat_std_pp=repeat_std_pp
+                )
+                serial_cells.append(ser_cell)
+                extra_msg = (
+                    f" | linear_err={lin_cell.abs_error_pp:.3f}pp"
+                    f" | serial_err={ser_cell.abs_error_pp:.3f}pp"
+                )
 
             print(
                 f"[{key:15s}] server={cell.server_hit_rate * 100:6.2f}% "
