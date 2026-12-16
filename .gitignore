@@ -15,5 +15,5 @@ dist/
 runs/
 artifacts/
 raw_traces/
-models/
+/models/
 .DS_Store
