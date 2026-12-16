@@ -155,7 +155,7 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
                     mm_inputs=None,
                     token_type_ids=None,
                     sampling_params=params,
-                    priority=s.priority,
+                    priority=s.priority if config.send_priority else None,
                     return_logprob=False,
                     logprob_start_len=-1,
                     top_logprobs_num=0,

@@ -14,7 +14,7 @@ from sglang_agentic_kvsim.simulator.predictor import fit_calibrated_latency_mode
 from sglang_agentic_kvsim.trace.schema import AgenticTraceDataset, OutputReconciliationMode
 from sglang_agentic_kvsim.trace.token_codec import token_ids_sha256
 
-MODEL = "/data/GitCode 开源计划/魔搭AI公开赛2027-20270310/models/Qwen3-0.6B"
+MODEL = str(Path(__file__).resolve().parents[1] / "configs" / "models" / "qwen3_0_6b")
 
 
 def workload() -> AgenticTraceDataset:
@@ -57,6 +57,7 @@ def test_paged_cache(policy, tmp_path: Path):
         max_running_requests=4,
         eviction_policy=policy,
         enable_priority_scheduling=policy == EvictionPolicy.PRIORITY,
+        send_priority=policy == EvictionPolicy.PRIORITY,
         eviction_policy_config={"threshold": 256, "next_prompt_estimate": 64}
         if policy == EvictionPolicy.TLRU
         else None,

@@ -48,6 +48,7 @@ class SimulationConfig(BaseModel):
     schedule_policy: str = "fcfs"
     schedule_conservativeness: float = Field(default=1.0, gt=0.0)
     enable_priority_scheduling: bool = False
+    send_priority: bool = False
     disable_overlap_schedule: bool = True
     enable_session_radix_cache: bool = False
     output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY

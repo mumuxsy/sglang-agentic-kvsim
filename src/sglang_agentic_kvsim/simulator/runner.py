@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import multiprocessing
 import os
+import pickle
+import subprocess
+import sys
 import tempfile
 import time
-import traceback
 from pathlib import Path
 
 from sglang_agentic_kvsim.replay.records import RequestExecutionRecord, RunSummary
@@ -13,45 +14,55 @@ from sglang_agentic_kvsim.trace.schema import AgenticTraceDataset
 from .config import SimulationConfig
 
 
-def _worker(sender, dataset, config):
-    try:
-        os.environ.update(
-            SGLANG_USE_CPU_ENGINE="1",
-            CUDA_VISIBLE_DEVICES="",
-            SGLANG_SIMULATOR_OUTPUT_MODE="OFFLINE",
-            OMP_NUM_THREADS="1",
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            tempfile.tempdir = directory
-            from .hisim_hooks import run_hisim
+def _run_worker_cli(input_path: Path, output_path: Path) -> None:
+    with input_path.open("rb") as stream:
+        dataset, config = pickle.load(stream)
+    from .hisim_hooks import run_hisim
 
-            sender.send((run_hisim(dataset, config), None))
-    except Exception:
-        sender.send((None, traceback.format_exc()))
-        raise
-    finally:
-        sender.close()
+    result = run_hisim(dataset, config)
+    with output_path.open("wb") as stream:
+        pickle.dump(result, stream, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def run_closed_loop_simulation(
     dataset: AgenticTraceDataset, config: SimulationConfig, *, output_dir: Path | None = None
 ) -> tuple[list[RequestExecutionRecord], RunSummary]:
     start = time.perf_counter()
-    context = multiprocessing.get_context("spawn")
-    receiver, sender = context.Pipe(duplex=False)
-    child = context.Process(target=_worker, args=(sender, dataset, config))
-    child.start()
-    sender.close()
-    with receiver:
-        try:
-            result, error = receiver.recv()
-        except EOFError as exc:
-            child.join()
-            raise RuntimeError(f"HiSim exited unexpectedly with code {child.exitcode}") from exc
-    child.join()
-    if error or child.exitcode:
-        raise RuntimeError(error or f"HiSim exited with code {child.exitcode}")
-    records, effective, metrics, evicted = result
+    env = os.environ.copy()
+    env.update(
+        SGLANG_USE_CPU_ENGINE="1",
+        CUDA_VISIBLE_DEVICES="",
+        SGLANG_SIMULATOR_OUTPUT_MODE="OFFLINE",
+        OMP_NUM_THREADS="1",
+    )
+    with tempfile.TemporaryDirectory(prefix="kvsim_hisim_") as directory:
+        root = Path(directory)
+        input_path = root / "input.pkl"
+        output_path = root / "output.pkl"
+        env["TMPDIR"] = str(root)
+        with input_path.open("wb") as stream:
+            pickle.dump((dataset, config), stream, protocol=pickle.HIGHEST_PROTOCOL)
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "sglang_agentic_kvsim.simulator.runner",
+                str(input_path),
+                str(output_path),
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode != 0 or not output_path.is_file():
+            detail = (completed.stderr or completed.stdout or "").strip()
+            raise RuntimeError(
+                f"HiSim worker failed with code {completed.returncode}: {detail[-4000:]}"
+            )
+        with output_path.open("rb") as stream:
+            records, effective, metrics, evicted = pickle.load(stream)
+
     prompts = sum(r.prompt_tokens for r in records)
     cached = sum(r.cached_tokens for r in records)
     summary = RunSummary(
@@ -67,7 +78,7 @@ def run_closed_loop_simulation(
         total_prompt_tokens=prompts,
         total_cached_tokens=cached,
         total_completion_tokens=sum(r.completion_tokens for r in records),
-        token_weighted_hit_rate=cached / prompts,
+        token_weighted_hit_rate=cached / prompts if prompts > 0 else 0.0,
         duration_s=max(r.finish_time_s for r in records) - records[0].submit_time_s,
         wall_time_s=time.perf_counter() - start,
         predictor_fallback_rate=metrics["fallback_rate"],
@@ -83,3 +94,7 @@ def run_closed_loop_simulation(
             summary.model_dump_json(indent=2), encoding="utf-8"
         )
     return records, summary
+
+
+if __name__ == "__main__":
+    _run_worker_cli(Path(sys.argv[1]), Path(sys.argv[2]))
