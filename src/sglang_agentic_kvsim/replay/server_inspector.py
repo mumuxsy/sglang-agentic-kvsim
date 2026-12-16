@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
@@ -87,14 +88,26 @@ async def inspect_server_config(
     return EffectiveServerConfig.model_validate(config)
 
 
-async def flush_server_cache(session: aiohttp.ClientSession, base_url: str) -> None:
+async def flush_server_cache(
+    session: aiohttp.ClientSession, base_url: str, *, retries: int = 10, retry_delay_s: float = 0.1
+) -> None:
     url = f"{base_url.rstrip('/')}/flush_cache"
-    async with session.post(url) as response:
-        if response.status != 405:
+    for attempt in range(retries):
+        async with session.post(url) as response:
+            if response.status == 405:
+                break
+            if response.status == 400 and attempt + 1 < retries:
+                await asyncio.sleep(retry_delay_s)
+                continue
             response.raise_for_status()
             return
-    async with session.get(url) as response:
-        response.raise_for_status()
+    for attempt in range(retries):
+        async with session.get(url) as response:
+            if response.status == 400 and attempt + 1 < retries:
+                await asyncio.sleep(retry_delay_s)
+                continue
+            response.raise_for_status()
+            return
 
 
 async def scrape_prometheus_snapshot(
