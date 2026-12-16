@@ -153,3 +153,36 @@ def test_missing_calibration_phase_and_invalid_latencies(tmp_path):
     zero = CalibratedBatchLatencyModel(PredictorConfig(base_ms=0, per_extend_token_ms=0))
     with pytest.raises(ValueError, match="latency"):
         zero.predict_ms(True, [(16, 0)])
+
+
+def test_residual_trees_overhead_and_monotonic_extrapolation(tmp_path: Path):
+    rows = []
+    t = 100.0
+    for i in range(30):
+        e = 64 * (i % 5 + 1)
+        p = 128 * (i // 5)
+        lat_ms = 5.0 + 0.02 * e + 0.00001 * e * (p + e / 2) + (4.0 if e >= 192 else 0.0)
+        rows.append(
+            {
+                "prefill_count": 1,
+                "request_infos": [{"extend_input_len": e, "prefix_indices_len": p}],
+                "iter_latency": lat_ms / 1000.0,
+                "start_timestamp": t,
+                "end_timestamp": t + lat_ms / 1000.0,
+            }
+        )
+        t += lat_ms / 1000.0 + 0.002
+    path = tmp_path / "residual_cal.json"
+    artifact = fit_calibrated_latency_model(rows, path)
+    assert artifact["extend"]["overhead_ms"] == pytest.approx(2.0, abs=0.05)
+    assert len(artifact["extend"]["residual_trees"]) == 50
+    model = CalibratedBatchLatencyModel(
+        PredictorConfig(kind=PredictorKind.CALIBRATED_ML, artifact_path=str(path))
+    )
+    in_box = model.predict_ms(True, [(256, 256)])
+    assert 12.0 < in_box < 20.0
+    extrap_small = model.predict_ms(True, [(1024, 1024)])
+    extrap_large = model.predict_ms(True, [(2048, 2048)])
+    assert extrap_large > extrap_small > in_box
+    assert model.extrapolations == 2
+    assert model.knn_fallbacks == 0

@@ -324,3 +324,33 @@ def test_upstream_sglang_agentic_trace_loader_compat(tmp_path: Path) -> None:
     rows = loader.load(tokenizer=None)
     assert len(rows) == len(dataset.sessions)
     assert sum(len(row.prompt) for row in rows) == dataset.total_turns()
+
+
+def test_modelscope_uri_resolution(tmp_path: Path, monkeypatch) -> None:
+    import sys
+    import types
+
+    from sglang_agentic_kvsim.trace import load_dataset, resolve_dataset_path
+
+    with pytest.raises(ValueError, match="Invalid ModelScope dataset URI"):
+        resolve_dataset_path("ms://only-owner/no-file")
+
+    sample = build_synthetic_reconciliation_dataset()
+    local_file = tmp_path / "remote_sample.json"
+    save_dataset(sample, local_file)
+
+    called: list[tuple[str, str]] = []
+
+    def fake_download(*, dataset_id: str, file_path: str) -> str:
+        called.append((dataset_id, file_path))
+        return str(local_file)
+
+    fake_hub = types.ModuleType("modelscope.hub.file_download")
+    fake_hub.dataset_file_download = fake_download
+    monkeypatch.setitem(sys.modules, "modelscope", types.ModuleType("modelscope"))
+    monkeypatch.setitem(sys.modules, "modelscope.hub", types.ModuleType("modelscope.hub"))
+    monkeypatch.setitem(sys.modules, "modelscope.hub.file_download", fake_hub)
+
+    loaded = load_dataset("ms://mumu0718/sglang-agentic-kvsim-traces/sample/remote_sample.json")
+    assert called == [("mumu0718/sglang-agentic-kvsim-traces", "sample/remote_sample.json")]
+    assert loaded.total_turns() == sample.total_turns()

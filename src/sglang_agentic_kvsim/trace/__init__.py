@@ -4,6 +4,7 @@ from sglang_agentic_kvsim.trace.loader import (
     build_synthetic_reconciliation_dataset,
     export_sglang_agentic_trace_json,
     load_dataset,
+    resolve_dataset_path,
     save_dataset,
 )
 from sglang_agentic_kvsim.trace.schema import (
@@ -44,6 +45,7 @@ __all__ = [
     "export_sglang_agentic_trace_json",
     "load_dataset",
     "longest_common_prefix_len",
+    "resolve_dataset_path",
     "save_dataset",
     "token_ids_sha256",
 ]

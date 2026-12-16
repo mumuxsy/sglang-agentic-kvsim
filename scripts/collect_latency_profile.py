@@ -20,6 +20,8 @@ from sglang_agentic_kvsim.replay import ClosedLoopReplayer, ReplayConfig
 from sglang_agentic_kvsim.simulator.config import PredictorConfig, PredictorKind
 from sglang_agentic_kvsim.simulator.predictor import (
     CalibratedBatchLatencyModel,
+    _features,
+    _scale,
     fit_calibrated_latency_model,
 )
 from sglang_agentic_kvsim.trace import load_dataset
@@ -189,27 +191,43 @@ def _collect_pass(
 def _filter_cold_start_outliers(
     steps: list[dict], max_residual_ratio: float
 ) -> tuple[list[dict], int]:
+    from sklearn.linear_model import Ridge
+
     if max_residual_ratio <= 0 or len(steps) < 10:
         return steps, 0
-    with tempfile.TemporaryDirectory(prefix="kvsim_outlier_") as tmp:
-        artifact = Path(tmp) / "raw.json"
-        fit_calibrated_latency_model(steps, artifact)
-        model = CalibratedBatchLatencyModel(
-            PredictorConfig(kind=PredictorKind.CALIBRATED_ML, artifact_path=str(artifact))
-        )
-        kept: list[dict] = []
-        dropped = 0
-        for row in steps:
-            lengths = [
-                (r["extend_input_len"], r["prefix_indices_len"]) for r in row["request_infos"]
-            ]
-            is_extend = bool(row.get("prefill_count", int(row["forward_mode"] in (1, 3))))
-            actual_ms = float(row["iter_latency"]) * 1000.0
-            pred_ms = model.predict_ms(is_extend, lengths)
-            if actual_ms > max_residual_ratio * pred_ms:
-                dropped += 1
-            else:
-                kept.append(row)
+    by_mode: dict[str, list[tuple[tuple[int, int, int, int, float], float]]] = {
+        "extend": [],
+        "decode": [],
+    }
+    for row in steps:
+        lengths = [(r["extend_input_len"], r["prefix_indices_len"]) for r in row["request_infos"]]
+        if not lengths:
+            continue
+        mode = "extend" if row.get("prefill_count", int(row["forward_mode"] in (1, 3))) else "decode"
+        by_mode[mode].append((_features(lengths), float(row["iter_latency"]) * 1000.0))
+    ridge_models: dict[str, tuple[np.ndarray, float]] = {}
+    for mode, items in by_mode.items():
+        if not items:
+            continue
+        x = np.asarray([feat for feat, _ in items], dtype=float)
+        y = np.asarray([lat for _, lat in items], dtype=float)
+        scale = _scale(x)
+        reg = Ridge(alpha=1, positive=True).fit(x / scale, y)
+        ridge_models[mode] = (reg.coef_ / scale, float(reg.intercept_))
+    kept: list[dict] = []
+    dropped = 0
+    for row in steps:
+        lengths = [(r["extend_input_len"], r["prefix_indices_len"]) for r in row["request_infos"]]
+        if not lengths:
+            continue
+        mode = "extend" if row.get("prefill_count", int(row["forward_mode"] in (1, 3))) else "decode"
+        actual_ms = float(row["iter_latency"]) * 1000.0
+        weights, intercept = ridge_models[mode]
+        pred_ms = max(float(intercept + weights @ np.asarray(_features(lengths), dtype=float)), 1e-6)
+        if actual_ms > max_residual_ratio * pred_ms:
+            dropped += 1
+        else:
+            kept.append(row)
     return kept, dropped
 
 
@@ -235,7 +253,7 @@ def _evaluate_fit(steps: list[dict]) -> dict[str, dict[str, float | int]]:
             is_extend = bool(row.get("prefill_count", int(row["forward_mode"] in (1, 3))))
             mode = "extend" if is_extend else "decode"
             actual_ms = float(row["iter_latency"]) * 1000.0
-            pred_ms = model.predict_ms(is_extend, lengths)
+            pred_ms = model.predict_ms(is_extend, lengths, include_overhead=False)
             by_mode[mode][0].append(actual_ms)
             by_mode[mode][1].append(pred_ms)
 
@@ -308,6 +326,8 @@ def main() -> int:
             mode: {
                 "unique_compositions": len(payload["table_ms"]),
                 "intercept_ms": payload["intercept"],
+                "overhead_ms": payload.get("overhead_ms", 0.0),
+                "residual_trees_count": len(payload.get("residual_trees", ())),
                 "weights": payload["weights"],
             }
             for mode, payload in artifact.items()

@@ -80,13 +80,13 @@ def _cmd_convert_weka(args: argparse.Namespace) -> int:
 
 
 def _cmd_stats(args: argparse.Namespace) -> int:
-    dataset = load_dataset(Path(args.dataset))
+    dataset = load_dataset(args.dataset)
     print(json.dumps(compute_dataset_statistics(dataset), indent=2, ensure_ascii=False))
     return 0
 
 
 def _cmd_export_sglang(args: argparse.Namespace) -> int:
-    dataset = load_dataset(Path(args.dataset))
+    dataset = load_dataset(args.dataset)
     exported = export_sglang_agentic_trace_json(
         dataset,
         Path(args.output),
@@ -113,7 +113,7 @@ def _cmd_make_sample(args: argparse.Namespace) -> int:
 
 
 def _cmd_replay(args: argparse.Namespace) -> int:
-    dataset = load_dataset(Path(args.dataset))
+    dataset = load_dataset(args.dataset)
     config = ReplayConfig(
         base_url=args.base_url,
         backend=args.backend,
@@ -133,7 +133,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
 
 
 def _cmd_simulate(args: argparse.Namespace) -> int:
-    dataset = load_dataset(Path(args.dataset))
+    dataset = load_dataset(args.dataset)
     policy_config = json.loads(args.policy_config) if args.policy_config else None
     predictor = PredictorConfig(
         kind=PredictorKind(args.predictor_kind),
@@ -169,7 +169,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
 
 
 def _cmd_baseline_serial(args: argparse.Namespace) -> int:
-    dataset = load_dataset(Path(args.dataset))
+    dataset = load_dataset(args.dataset)
     records, summary = run_naive_serial_lru_baseline(
         dataset, max_total_tokens=args.max_total_tokens, page_size=args.page_size
     )

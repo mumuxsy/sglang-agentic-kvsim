@@ -38,6 +38,9 @@ dev = [
   "pytest-asyncio>=0.23",
   "ruff>=0.6",
 ]
+modelscope = [
+  "modelscope>=1.20",
+]
 
 [project.scripts]
 kvsim = "sglang_agentic_kvsim.cli:main"

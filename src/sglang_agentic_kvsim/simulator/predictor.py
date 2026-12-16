@@ -4,8 +4,9 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Sequence
+from itertools import pairwise
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, median
 
 import numpy as np
 
@@ -24,6 +25,22 @@ def _features(lengths: Sequence[tuple[int, int]]) -> tuple[int, int, int, int, f
     )
 
 
+def _extended_features(
+    lengths: Sequence[tuple[int, int]],
+) -> tuple[int, int, int, int, int, int, int, int, int]:
+    return (
+        len(lengths),
+        sum(e for e, _ in lengths),
+        sum(p for _, p in lengths),
+        max(e for e, _ in lengths),
+        max(p for _, p in lengths),
+        max(e + p for e, p in lengths),
+        sum(e * p for e, p in lengths),
+        sum(e * e for e, _ in lengths),
+        sum(1 for _, p in lengths if p > 0),
+    )
+
+
 def _composition(lengths: Sequence[tuple[int, int]]) -> tuple[tuple[int, int], ...]:
     return tuple(sorted((e, p) for e, p in lengths))
 
@@ -34,10 +51,45 @@ def _scale(x: np.ndarray) -> np.ndarray:
     return scale
 
 
+def _eval_tree(tree: dict, features: Sequence[float]) -> float:
+    node = 0
+    feat = tree["f"]
+    thresh = tree["t"]
+    left = tree["l"]
+    right = tree["r"]
+    val = tree["v"]
+    while left[node] != -1:
+        node = left[node] if features[feat[node]] <= thresh[node] else right[node]
+    return float(val[node])
+
+
+def _extract_scheduler_overhead_ms(step_records: Sequence[dict]) -> dict[str, float]:
+    gaps: dict[str, list[float]] = {"extend": [], "decode": []}
+    for prev, curr in pairwise(step_records):
+        if "end_timestamp" not in prev or "start_timestamp" not in curr:
+            continue
+        gap_ms = (float(curr["start_timestamp"]) - float(prev["end_timestamp"])) * 1000.0
+        if not 0.0 <= gap_ms < 25.0:
+            continue
+        prev_rids = {r.get("rid") for r in prev.get("request_infos", ()) if r.get("rid") is not None}
+        curr_rids = {r.get("rid") for r in curr.get("request_infos", ()) if r.get("rid") is not None}
+        if prev_rids and curr_rids and not (prev_rids & curr_rids):
+            continue
+        count = prev.get("prefill_count")
+        if count is None:
+            count = int(prev["forward_mode"] in (1, 3))
+        mode = "extend" if count else "decode"
+        gaps[mode].append(gap_ms)
+    return {mode: float(median(vals)) if vals else 0.0 for mode, vals in gaps.items()}
+
+
 def fit_calibrated_latency_model(step_records: list[dict], output_path: Path) -> dict:
+    from sklearn.ensemble import GradientBoostingRegressor
     from sklearn.linear_model import Ridge
 
+    overhead_ms = _extract_scheduler_overhead_ms(step_records)
     samples = defaultdict(lambda: defaultdict(list))
+    raw_rows: dict[str, list[tuple[Sequence[tuple[int, int]], float]]] = defaultdict(list)
     for row in step_records:
         lengths = [(r["extend_input_len"], r["prefix_indices_len"]) for r in row["request_infos"]]
         if not lengths:
@@ -52,6 +104,7 @@ def fit_calibrated_latency_model(step_records: list[dict], output_path: Path) ->
             raise ValueError(f"Invalid prefill_count: {count}")
         mode = "extend" if count else "decode"
         samples[mode][_composition(lengths)].append(latency_ms)
+        raw_rows[mode].append((lengths, latency_ms))
     if not samples:
         raise ValueError("No calibration steps")
     artifact = {}
@@ -62,11 +115,40 @@ def fit_calibrated_latency_model(step_records: list[dict], output_path: Path) ->
         reg = Ridge(alpha=1, positive=True).fit(
             x / scale, y, sample_weight=[len(g) for g in groups.values()]
         )
-        artifact[mode] = {
+        weights = reg.coef_ / scale
+        intercept = float(reg.intercept_)
+        payload: dict = {
             "table_ms": {json.dumps(key): latency for key, latency in zip(groups, y, strict=True)},
-            "weights": (reg.coef_ / scale).tolist(),
-            "intercept": float(reg.intercept_),
+            "weights": weights.tolist(),
+            "intercept": intercept,
+            "overhead_ms": overhead_ms.get(mode, 0.0),
         }
+        mode_raw = raw_rows[mode]
+        if len(mode_raw) >= 20:
+            x5 = np.asarray([_features(ls) for ls, _ in mode_raw], dtype=float)
+            x9 = np.asarray([_extended_features(ls) for ls, _ in mode_raw], dtype=float)
+            y_raw = np.asarray([lat for _, lat in mode_raw], dtype=float)
+            residuals = y_raw - (intercept + x5 @ weights)
+            gbr = GradientBoostingRegressor(
+                n_estimators=50,
+                max_depth=4,
+                learning_rate=0.08,
+                min_samples_leaf=5,
+                random_state=42,
+            ).fit(x9, residuals)
+            payload["residual_init_ms"] = float(gbr.init_.constant_[0][0])
+            payload["residual_learning_rate"] = float(gbr.learning_rate)
+            payload["residual_trees"] = [
+                {
+                    "f": est[0].tree_.feature.tolist(),
+                    "t": [round(float(v), 4) for v in est[0].tree_.threshold.tolist()],
+                    "l": est[0].tree_.children_left.tolist(),
+                    "r": est[0].tree_.children_right.tolist(),
+                    "v": [round(float(v), 4) for v in est[0].tree_.value.ravel().tolist()],
+                }
+                for est in gbr.estimators_
+            ]
+        artifact[mode] = payload
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(artifact, allow_nan=False), encoding="utf-8")
     return artifact
@@ -102,10 +184,24 @@ class _Segment:
         self.maximum = x.max(axis=0)
         self.weights = np.asarray(data.get("weights"))
         self.intercept = data.get("intercept")
+        self.overhead_ms = float(data.get("overhead_ms", 0.0))
+        self.residual_init_ms = float(data.get("residual_init_ms", 0.0))
+        self.residual_lr = float(data.get("residual_learning_rate", 0.0))
+        self.residual_trees: list[dict] = list(data.get("residual_trees", ()))
         self.mean = x[:, :3].mean(axis=0)
         self.scale = _scale(x[:, :3])
         self.points = (x[:, :3] - self.mean) / self.scale
         self.tree = None
+
+    def predict_residual(self, lengths: Sequence[tuple[int, int]]) -> float:
+        if not self.residual_trees:
+            return 0.0
+        ext = _extended_features(lengths)
+        delta = self.residual_init_ms
+        lr = self.residual_lr
+        for tree in self.residual_trees:
+            delta += lr * _eval_tree(tree, ext)
+        return delta
 
     def interpolate(self, features: tuple, k: int) -> float:
         from sklearn.neighbors import KDTree
@@ -139,7 +235,13 @@ class CalibratedBatchLatencyModel:
             "fallback_rate": self.fallback_rate,
         }
 
-    def predict_ms(self, is_extend: bool, lengths: Sequence[tuple[int, int]]) -> float:
+    def predict_ms(
+        self,
+        is_extend: bool,
+        lengths: Sequence[tuple[int, int]],
+        *,
+        include_overhead: bool = True,
+    ) -> float:
         x = _features(lengths)
         self.predictions += 1
         cfg = self.config
@@ -160,16 +262,23 @@ class CalibratedBatchLatencyModel:
             cfg.kind == PredictorKind.REPLAY_KNN and (key := _composition(lengths)) in segment.exact
         ):
             self.exact_hits += 1
-            ms = segment.exact[key]
+            ms = segment.exact[key] + (segment.overhead_ms if include_overhead else 0.0)
         else:
-            outside = np.any(x < segment.minimum) or np.any(x > segment.maximum)
+            outside = bool(np.any(x < segment.minimum) or np.any(x > segment.maximum))
             self.extrapolations += int(outside)
             ms = None
-            if cfg.kind == PredictorKind.CALIBRATED_ML and not outside:
-                ms = float(segment.intercept + segment.weights @ x)
+            if cfg.kind == PredictorKind.CALIBRATED_ML and segment.intercept is not None:
+                base_ms = float(segment.intercept + segment.weights @ x)
+                if not outside:
+                    cand = base_ms + segment.predict_residual(lengths)
+                    ms = cand if cand > 0 else base_ms
+                elif segment.residual_trees and base_ms > 0:
+                    ms = base_ms
             if ms is None or ms <= 0:
                 self.knn_fallbacks += 1
                 ms = segment.interpolate(x, cfg.knn_k)
+            if include_overhead:
+                ms += segment.overhead_ms
         if not math.isfinite(ms) or ms <= 0:
             raise ValueError(f"Non-positive or invalid latency for {x}: {ms} ms")
         return ms

@@ -7,11 +7,13 @@
     32768,
     65536
   ],
-  "dataset": "weka_calib_train",
+  "dataset": "weka_calib_train.jsonl.gz",
   "modes": {
     "extend": {
       "unique_compositions": 309,
       "intercept_ms": 5.770289002119199,
+      "overhead_ms": 2.2483244974864647,
+      "residual_trees_count": 50,
       "weights": [
         1.379149322861981,
         0.009005088358677138,
@@ -23,6 +25,8 @@
     "decode": {
       "unique_compositions": 2636,
       "intercept_ms": 14.0707386284402,
+      "overhead_ms": 0.659037999866996,
+      "residual_trees_count": 50,
       "weights": [
         0.129322557709908,
         0.129322557709908,
@@ -36,16 +40,16 @@
     "extend": {
       "val_steps": 183,
       "mean_actual_ms": 254.01814873781962,
-      "mae_ms": 7.29216769923445,
-      "rmse_ms": 8.95329423718565,
-      "mape_pct": 3.8539360755676952
+      "mae_ms": 2.841356205180573,
+      "rmse_ms": 6.008682456005726,
+      "mape_pct": 1.5008548658396494
     },
     "decode": {
       "val_steps": 715,
       "mean_actual_ms": 15.93602317643036,
-      "mae_ms": 0.8729878535843213,
-      "rmse_ms": 1.2756254310550534,
-      "mape_pct": 5.246594016699715
+      "mae_ms": 0.6636621062717207,
+      "rmse_ms": 0.9915401369499524,
+      "mape_pct": 4.072757106454597
     }
   }
 }

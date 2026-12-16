@@ -67,10 +67,33 @@ def save_dataset(dataset: AgenticTraceDataset, path: Path) -> None:
             stream.write(dataset.model_dump_json())
 
 
-def load_dataset(path: Path) -> AgenticTraceDataset:
-    jsonl = _is_jsonl(path)
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rt", encoding="utf-8") as stream:
+def resolve_dataset_path(source: str | Path) -> Path:
+    if isinstance(source, Path):
+        return source
+    if not source.startswith("ms://"):
+        return Path(source)
+    remainder = source[5:].strip("/")
+    parts = remainder.split("/", 2)
+    if len(parts) != 3 or not all(parts):
+        raise ValueError(
+            f"Invalid ModelScope dataset URI '{source}'; expected ms://<owner>/<repo>/<file_path>"
+        )
+    repo_id = f"{parts[0]}/{parts[1]}"
+    file_path = parts[2]
+    try:
+        from modelscope.hub.file_download import dataset_file_download
+    except ImportError as exc:
+        raise ImportError(
+            "Loading ms:// datasets requires modelscope; install with `pip install modelscope`"
+        ) from exc
+    return Path(dataset_file_download(dataset_id=repo_id, file_path=file_path))
+
+
+def load_dataset(path: str | Path) -> AgenticTraceDataset:
+    resolved = resolve_dataset_path(path)
+    jsonl = _is_jsonl(resolved)
+    opener = gzip.open if resolved.suffix == ".gz" else open
+    with opener(resolved, "rt", encoding="utf-8") as stream:
         if jsonl:
             header = json.loads(stream.readline())
             sessions = [AgenticSession.model_validate_json(line) for line in stream if line.strip()]
