@@ -1,11 +1,15 @@
 # sglang-agentic-kvsim
 
+[![Dataset on ModelScope](https://img.shields.io/badge/Dataset-ModelScope-624aff?logo=modelscope)](https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
 面向 SGLang 智能体多轮与子代理负载的规范化轨迹集、闭环回放器与纯 CPU 离线 KV 缓存仿真器。
 
 本项目基于 SGLang 1.0.0 生产调度内核与 HiSim (`tools/sglang-simulator`) 扩展实现，用于在不占用 GPU 集群的前提下，对多轮对话、子代理扇出汇聚、非单调上下文压缩等典型智能体负载进行离线前缀缓存命中率预测、逐出策略选型 (`lru`、`slru`、`tlru`、`priority`) 与 KV 槽位容量规划。
 
 - 开源协议：Apache-2.0（详见 [LICENSE](LICENSE)）
-- 双向仓库链接（发布后同步）：GitHub 仓库与魔搭社区项目页互附链接
+- GitHub 源码仓库：https://github.com/mumuxsy/sglang-agentic-kvsim
+- 魔搭社区公开数据集：https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
 - 对应上游改进提案：[upstream_prs/01_bench_serving_agentic_trace.md](upstream_prs/01_bench_serving_agentic_trace.md)、[upstream_prs/02_hisim_closed_loop_dispatcher.md](upstream_prs/02_hisim_closed_loop_dispatcher.md)
 
 ## 背景与核心问题
@@ -188,7 +192,14 @@ Tier 1、Tier 2 与 Tier 4 结果归档在 [reports/matrix_weka_4x5_report.json]
 ruff check src tests scripts
 pytest -q
 
-# 2. 从公开原始 Weka traces.jsonl 重建四套严格隔离的数据集
+# 2. 直接从魔搭 Hub 拉取已切分好的四套脱敏数据集（或从公开原始 Weka traces.jsonl 本地重建）
+pip install modelscope
+modelscope download \
+  --dataset mumu0718/sglang-agentic-kvsim-traces \
+  --local_dir ./ms_traces
+cp ./ms_traces/splits/*.jsonl.gz ./datasets/
+
+# 如需从原始 SemiAnalysis Weka traces.jsonl 自行重建：
 python scripts/build_benchmark_datasets.py \
   --raw-weka /path/to/cc-traces-weka-062126-256k/traces.jsonl \
   --out-dir ./datasets \

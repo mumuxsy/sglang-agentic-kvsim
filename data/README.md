@@ -32,7 +32,17 @@
 3. **输出长度与思考间隔**：真实轨迹中的 `out=0` 轮次按 `min_output_tokens=1` 保底并设置 `max_output_tokens=32` 控制单卡回放耗时；思考间隔统一按 `time_scale=0.05` 缩放，其中 24K 校准与评测切分设 `max_think_time_s=0.3`，256K CPU 扩展切分设 `max_think_time_s=0.5`。
 4. **优先级分配**：24K 校准与评测切分采用 `session_tiered` 模式按会话循环赋予 0、1、2 三档整数优先级，使 `priority` 逐出策略能够真实区分不同优先级会话与提示词边界；`weka_256k_cpu_scale` 采用 `role_based` 模式。
 
-## 重建命令
+## 获取与重建方式
+
+四套严格按轨迹索引隔离的脱敏切分已同步托管至魔搭社区公开数据集（Apache-2.0）：https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
+
+可通过魔搭 CLI 或 Python SDK 直接下载：
+
+```bash
+modelscope download --dataset mumu0718/sglang-agentic-kvsim-traces --local_dir ./ms_traces
+```
+
+也可以从公开原始 Weka `traces.jsonl` 本地确定性重建：
 
 ```bash
 python scripts/build_benchmark_datasets.py \

@@ -42,6 +42,11 @@ dev = [
 [project.scripts]
 kvsim = "sglang_agentic_kvsim.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/mumuxsy/sglang-agentic-kvsim"
+Repository = "https://github.com/mumuxsy/sglang-agentic-kvsim"
+Dataset = "https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
