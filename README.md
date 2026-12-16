@@ -1,6 +1,7 @@
 # sglang-agentic-kvsim
 
 [![Dataset on ModelScope](https://img.shields.io/badge/Dataset-ModelScope-624aff?logo=modelscope)](https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces)
+[![Studio on ModelScope](https://img.shields.io/badge/Studio-ModelScope-0d9488)](https://modelscope.cn/studios/mumu0718/sglang-agentic-kvsim)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 面向 SGLang 智能体多轮与子代理负载的规范化轨迹集、闭环回放器与纯 CPU 离线 KV 缓存仿真器。
@@ -10,6 +11,8 @@
 - 开源协议：Apache-2.0（详见 [LICENSE](LICENSE)）
 - GitHub 源码仓库：https://github.com/mumuxsy/sglang-agentic-kvsim
 - 魔搭社区公开数据集：https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
+- 魔搭社区在线交互创空间：https://modelscope.cn/studios/mumu0718/sglang-agentic-kvsim
+- 纯 CPU 快速上手 Notebook：[notebooks/sglang_agentic_kvsim_quickstart.ipynb](notebooks/sglang_agentic_kvsim_quickstart.ipynb)
 - 对应上游改进提案：[upstream_prs/01_bench_serving_agentic_trace.md](upstream_prs/01_bench_serving_agentic_trace.md)、[upstream_prs/02_hisim_closed_loop_dispatcher.md](upstream_prs/02_hisim_closed_loop_dispatcher.md)
 
 ## 背景与核心问题
@@ -29,7 +32,7 @@ flowchart LR
     Conv --> Replay["replay: 闭环异步真机回放器与指标核验"]
     Conv --> Sim["simulator: 纯 CPU 闭环 HiSim 仿真引擎"]
     Conv --> Export["export-sglang: bench_serving 格式导出"]
-    Replay --> Calib["predictor: 非负 Ridge + KDTree 步级耗时校准"]
+    Replay --> Calib["predictor: Ridge-5 物理骨干 + GBR-50 残差与步间调度开销"]
     Calib --> Sim
     Replay --> Eval["evaluation: 误差矩阵、首分叉定位与容量规划"]
     Sim --> Eval
@@ -37,9 +40,9 @@ flowchart LR
 
 四个核心子包职责单一、边界清晰：
 
-- `sglang_agentic_kvsim.trace`：定义包含主/子代理 DAG 依赖的规范化 Schema，支持块哈希紧凑存储与按需展开，支持单向导出为 SGLang `bench_serving --dataset-name agentic-trace` 兼容格式（精确块级缓存对账采用 `/generate` 的 `input_ids` 路径）。
+- `sglang_agentic_kvsim.trace`：定义包含主/子代理 DAG 依赖的规范化 Schema，支持块哈希紧凑存储与按需展开，原生支持 `ms://<owner>/<repo>/<file>` 魔搭 Hub URI 自动拉取，并支持单向导出为 SGLang `bench_serving --dataset-name agentic-trace` 兼容格式（精确块级缓存对账采用 `/generate` 的 `input_ids` 路径）。
 - `sglang_agentic_kvsim.replay`：同时支持 `/generate` (基于 `input_ids`) 与 `/v1/chat/completions` 的闭环回放器，自动读取 `/get_server_info` 有效运行配置，执行 `/flush_cache` 重试保护，并同时记录逐请求精确汇总与 Prometheus 计数器增量以规避瞬时 Gauge 失真。
-- `sglang_agentic_kvsim.simulator`：在独立子进程中运行真实 SGLang `Scheduler`、`PrefillAdder`、`TokenToKVPoolAllocator` 与 `UnifiedRadixCache`，补齐闭环事件堆、确定性防碰撞输出采样 (`FIXED_HISTORY` / `EXACT_OUTPUT`)、`_evict` 诊断统计以及经真机步耗时拟合的五特征非负岭回归预测器。
+- `sglang_agentic_kvsim.simulator`：在独立子进程中运行真实 SGLang `Scheduler`、`PrefillAdder`、`TokenToKVPoolAllocator` 与 `UnifiedRadixCache`，补齐闭环事件堆、确定性防碰撞输出采样 (`FIXED_HISTORY` / `EXACT_OUTPUT`)、`_evict` 诊断统计，以及经真机步耗时拟合的 `Ridge-5` 物理骨干 + `GBR-50` 残差树 + 步间调度开销预测器（纯 JSON 序列化，超域时自动退回单调正系数物理外推）。
 - `sglang_agentic_kvsim.evaluation`：计算策略与容量全矩阵 MAE / MaxAE（对失败或缺失请求严格失败关闭）、多层消融基线、首分叉请求定位器 (First-Divergence Locator) 以及按命中率目标推荐最小 KV 槽位与最优策略的容量规划器。
 
 ## 安装方式
@@ -77,8 +80,9 @@ pytest -q
 仓库在 `data/sample/` 中内置了确定性合成对账样例 (`synthetic_reconciliation.json`) 与 3 条脱敏真实 Weka 轨迹 (`weka_mini.jsonl.gz`)，可直接体验完整命令链路：
 
 ```bash
-# 查看内置真实轨迹统计特征
+# 查看内置真实轨迹统计特征（同样支持直接读取魔搭 Hub 的 ms:// URI）
 kvsim stats --dataset data/sample/weka_mini.jsonl.gz
+kvsim stats --dataset ms://mumu0718/sglang-agentic-kvsim-traces/sample/weka_mini.jsonl.gz
 
 # 导出为 SGLang bench_serving agentic-trace 格式
 kvsim export-sglang \
@@ -114,7 +118,7 @@ kvsim diagnose \
 
 全部真机对照实验均在单台 Linux 工作站（NVIDIA GeForce RTX 4090 Laptop GPU 16 GiB、93 GiB 内存）上使用真实 `Qwen/Qwen3-0.6B` 权重与 `SGLang 1.0.0` (`--attention-backend triton --disable-overlap-schedule --disable-decode-cuda-graph --disable-prefill-cuda-graph --page-size 16 --chunked-prefill-size 2048`) 实测完成。
 
-实验严格隔离原始轨迹索引（清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。步级耗时模型仅在 `weka_calib_train`（5 条独立轨迹、45 个会话、126 轮请求）上采集拟合一次：原始采集 4,491 步，经通用冷启动异常过滤规则 (`actual_ms > 4.0 * initial_ridge_pred_ms`) 剔除 4 个冷启动 Triton JIT 步后，使用 4,487 个稳态步完成拟合，80/20 留出步级验证 MAPE 为 `extend` 3.85%、`decode` 5.25%（详见 [configs/qwen3_0_6b_rtx4090_latency_metrics.json](configs/qwen3_0_6b_rtx4090_latency_metrics.json)）。当前校准脚本已在采样前加入完整三阶段内核预热并内置同一过滤规则。
+实验严格隔离原始轨迹索引（清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。步级耗时模型仅在 `weka_calib_train`（5 条独立轨迹、45 个会话、126 轮请求）上采集拟合一次：原始采集 4,491 步，经通用冷启动异常过滤规则 (`actual_ms > 4.0 * initial_ridge_pred_ms`) 剔除 4 个冷启动 Triton JIT 步后，使用 4,487 个稳态步完成拟合。当前提交已将步耗时模型由基础 5 特征非负 Ridge（80/20 验证 MAPE：`extend` 3.85%、`decode` 5.25%）升级为 `Ridge-5` 物理骨干 + 50 棵 `GBR` 残差树 + 活跃步间调度开销模型，80/20 前向步验证 MAPE 进一步降至 `extend` **1.50%**、`decode` **4.07%**，且在 `weka_calib_train` 闭环时长回放上的平均相对误差由 `3.03%` 降至 `1.49%`（详见 [configs/qwen3_0_6b_rtx4090_latency_metrics.json](configs/qwen3_0_6b_rtx4090_latency_metrics.json)）。下方主表继续完整保留已归档的全量 32 组真机实测对照基线。
 
 ### 1. 主校准矩阵：`weka_eval_matrix`（4 策略 × 5 档容量，共 20 组真实 Weka 对照）
 
