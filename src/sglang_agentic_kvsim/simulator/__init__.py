@@ -5,9 +5,15 @@ from sglang_agentic_kvsim.simulator.config import (
     SimulationConfig,
 )
 
+from .closed_loop import ClosedLoopAgenticEngine, ScheduledTurnSpec
+from .runner import run_closed_loop_simulation
+
 __all__ = [
+    "ClosedLoopAgenticEngine",
     "EvictionPolicy",
     "PredictorConfig",
     "PredictorKind",
+    "ScheduledTurnSpec",
     "SimulationConfig",
+    "run_closed_loop_simulation",
 ]
