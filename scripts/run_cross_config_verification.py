@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
-from statistics import fmean
 from typing import Any
 
 from run_matrix_benchmark import (
@@ -17,14 +17,19 @@ from run_matrix_benchmark import (
     _warmup_server,
 )
 
-from sglang_agentic_kvsim.evaluation import compare_runs, locate_first_divergence
+from sglang_agentic_kvsim.evaluation import (
+    MatrixCellResult,
+    compare_runs,
+    evaluate_matrix,
+    locate_first_divergence,
+)
 from sglang_agentic_kvsim.replay import ClosedLoopReplayer, ReplayConfig
 from sglang_agentic_kvsim.simulator import (
     PredictorConfig,
     PredictorKind,
     run_closed_loop_simulation,
 )
-from sglang_agentic_kvsim.trace import load_dataset
+from sglang_agentic_kvsim.trace import load_dataset, resolve_dataset_path
 
 SCENARIOS: tuple[dict[str, Any], ...] = (
     {
@@ -85,6 +90,14 @@ SCENARIOS: tuple[dict[str, Any], ...] = (
 )
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _run_scenario(
     *,
     scenario: dict[str, Any],
@@ -97,7 +110,7 @@ def _run_scenario(
     max_running_requests: int,
     mem_fraction_static: float,
     out_dir: Path,
-) -> dict[str, Any]:
+) -> tuple[MatrixCellResult, dict[str, Any]]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
     cell_dir = out_dir / scenario["name"]
@@ -169,6 +182,20 @@ def _run_scenario(
         finally:
             _stop_server(proc)
 
+    sc = srv_summary.server_config
+    assert sc is not None
+    config_mismatches: list[str] = []
+    if sc.radix_eviction_policy != scenario["policy"]:
+        config_mismatches.append(f"policy:{sc.radix_eviction_policy}!={scenario['policy']}")
+    if sc.page_size != scenario["page_size"]:
+        config_mismatches.append(f"page_size:{sc.page_size}!={scenario['page_size']}")
+    if sc.schedule_policy != scenario["schedule_policy"]:
+        config_mismatches.append(f"schedule_policy:{sc.schedule_policy}!={scenario['schedule_policy']}")
+    if bool(sc.enable_priority_scheduling) != bool(scenario["enable_priority_scheduling"]):
+        config_mismatches.append(
+            f"enable_priority_scheduling:{sc.enable_priority_scheduling}!={scenario['enable_priority_scheduling']}"
+        )
+
     sim_cfg = _sim_config_from_server(
         sim_model_path=sim_model_path,
         server_summary=srv_summary,
@@ -181,6 +208,19 @@ def _run_scenario(
     )
     cell = compare_runs(srv_summary, sim_summary)
     div = locate_first_divergence(srv_records, sim_records)
+    expected_turns = dataset.total_turns()
+    integrity_ok = (
+        cell.server_failed == 0
+        and cell.sim_failed == 0
+        and cell.server_num_requests == expected_turns
+        and cell.sim_num_requests == expected_turns
+        and not div.missing_on_server
+        and not div.missing_on_sim
+        and not div.input_mismatch_turn_ids
+        and not div.failed_turn_ids
+        and not config_mismatches
+    )
+    cell_passes_gate = bool(integrity_ok and cell.abs_error_pp <= 5.0)
     prom_pct = (
         srv_summary.prometheus_delta_hit_rate * 100.0
         if srv_summary.prometheus_delta_hit_rate is not None
@@ -189,51 +229,65 @@ def _run_scenario(
     row = {
         "name": scenario["name"],
         "description": scenario["description"],
-        "policy": scenario["policy"],
-        "max_total_tokens": scenario["max_total_tokens"],
-        "page_size": scenario["page_size"],
-        "schedule_policy": scenario["schedule_policy"],
-        "enable_priority_scheduling": scenario["enable_priority_scheduling"],
+        "policy": sc.radix_eviction_policy,
+        "requested_max_total_tokens": scenario["max_total_tokens"],
+        "max_total_tokens": sc.max_total_tokens,
+        "page_size": sc.page_size,
+        "schedule_policy": sc.schedule_policy,
+        "enable_priority_scheduling": bool(sc.enable_priority_scheduling),
+        "config_mismatches": config_mismatches,
         "server_hit_rate_pct": round(cell.server_hit_rate * 100.0, 4),
         "prometheus_delta_hit_rate_pct": round(prom_pct, 4) if prom_pct is not None else None,
         "sim_hit_rate_pct": round(cell.sim_hit_rate * 100.0, 4),
         "abs_error_pp": round(cell.abs_error_pp, 4),
         "signed_error_pp": round(cell.signed_error_pp, 4),
+        "server_num_requests": cell.server_num_requests,
+        "sim_num_requests": cell.sim_num_requests,
+        "expected_num_requests": expected_turns,
+        "server_failed": cell.server_failed,
+        "sim_failed": cell.sim_failed,
+        "missing_on_server": len(div.missing_on_server),
+        "missing_on_sim": len(div.missing_on_sim),
+        "input_mismatches": len(div.input_mismatch_turn_ids),
+        "integrity_ok": integrity_ok,
+        "passes_cell_gate": cell_passes_gate,
         "server_duration_s": round(srv_summary.duration_s, 3),
         "sim_duration_s": round(sim_summary.duration_s, 3),
         "duration_ratio": round(sim_summary.duration_s / max(srv_summary.duration_s, 1e-6), 4),
-        "server_failed": cell.server_failed,
-        "sim_failed": cell.sim_failed,
         "first_divergence_turn": div.first_divergence.turn_id if div.first_divergence else None,
     }
     print(
         f"[{row['name']:26s}] server={row['server_hit_rate_pct']:6.2f}% "
         f"| sim={row['sim_hit_rate_pct']:6.2f}% "
         f"| err={row['signed_error_pp']:+6.3f}pp (abs={row['abs_error_pp']:.3f}pp) "
-        f"| dur_ratio={row['duration_ratio']:.4f}",
+        f"| dur_ratio={row['duration_ratio']:.4f} | ok={integrity_ok}",
         flush=True,
     )
-    return row
+    return cell, row
 
 
 def _render_markdown(payload: dict[str, Any]) -> str:
     lines = [
         "# Cross-Configuration Robustness Verification",
         "",
-        f"- Dataset: `{payload['dataset']}` (zero predictor retraining; calibrated strictly on `weka_calib_train` with `page_size=16, fcfs`)",
+        f"- Dataset: `{payload['dataset']}` (SHA256 `{payload['dataset_sha256'][:12]}`)",
+        f"- Predictor artifact: `{payload['predictor_artifact']}` (SHA256 `{payload['predictor_sha256'][:12]}`)",
         f"- Scenarios tested: `{payload['num_scenarios']}`",
         f"- Mean Absolute Error (`MAE_pp`): **`{payload['mae_pp']:.4f} pp`**",
         f"- Max Single-Scenario Error (`MaxAE_pp`): **`{payload['max_error_pp']:.4f} pp`**",
-        f"- Gate status (`MAE <= 2.0 pp`, `MaxAE <= 5.0 pp`, zero failures): **`{'PASS' if payload['passes_gate'] else 'FAIL'}`**",
+        f"- Integrity & Config Readback Check: **`{'PASS' if payload['all_integrity_ok'] else 'FAIL'}`**",
+        f"- Gate status (`MAE <= 2.0 pp`, `MaxAE <= 5.0 pp`, full integrity): **`{'PASS' if payload['passes_gate'] else 'FAIL'}`**",
         "",
-        "| Scenario | Scheduler | Priority Sched | Page Size | Eviction | Server Hit % | Sim Hit % | Abs Error (pp) | Dur Ratio |",
-        "| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: |",
+        "| Scenario | Scheduler | Priority Sched | Page Size | Eviction | Eff Cap | Server Hit % | Sim Hit % | Abs Error (pp) | Dur Ratio | Gate |",
+        "| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | :---: |",
     ]
     for r in payload["results"]:
         lines.append(
             f"| `{r['name']}` | `{r['schedule_policy']}` | `{r['enable_priority_scheduling']}` | "
-            f"{r['page_size']} | `{r['policy']}` | {r['server_hit_rate_pct']:.2f}% | "
-            f"{r['sim_hit_rate_pct']:.2f}% | {r['abs_error_pp']:.3f} | {r['duration_ratio']:.4f} |"
+            f"{r['page_size']} | `{r['policy']}` | {r['max_total_tokens']:,} | "
+            f"{r['server_hit_rate_pct']:.2f}% | {r['sim_hit_rate_pct']:.2f}% | "
+            f"{r['abs_error_pp']:.3f} | {r['duration_ratio']:.4f} | "
+            f"{'PASS' if r['passes_cell_gate'] else 'FAIL'} |"
         )
     lines.append("")
     return "\n".join(lines)
@@ -256,16 +310,20 @@ def main() -> int:
     parser.add_argument("--report-md", required=True)
     args = parser.parse_args()
 
-    dataset = load_dataset(args.dataset)
+    resolved_dataset = resolve_dataset_path(args.dataset)
+    predictor_path = Path(args.predictor_artifact)
+    dataset = load_dataset(resolved_dataset)
     predictor = PredictorConfig(
         kind=PredictorKind.CALIBRATED_ML,
-        artifact_path=args.predictor_artifact,
+        artifact_path=str(predictor_path),
     )
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    results = [
-        _run_scenario(
+    cells: list[MatrixCellResult] = []
+    results: list[dict[str, Any]] = []
+    for sc in SCENARIOS:
+        cell, row = _run_scenario(
             scenario=sc,
             model_path=args.model_path,
             sim_model_path=args.sim_model_path,
@@ -277,19 +335,24 @@ def main() -> int:
             mem_fraction_static=args.mem_fraction_static,
             out_dir=out_dir,
         )
-        for sc in SCENARIOS
-    ]
-    abs_errs = [r["abs_error_pp"] for r in results]
-    mae_pp = fmean(abs_errs)
-    max_err_pp = max(abs_errs)
-    zero_failures = all(r["server_failed"] == 0 and r["sim_failed"] == 0 for r in results)
+        cells.append(cell)
+        results.append(row)
+
+    matrix_eval = evaluate_matrix(cells)
+    all_integrity_ok = all(r["integrity_ok"] for r in results)
+    passes_gate = bool(all_integrity_ok and matrix_eval.passes_gate)
+    passes_excellence = bool(all_integrity_ok and matrix_eval.passes_excellence)
     payload = {
-        "dataset": Path(args.dataset).name,
+        "dataset": resolved_dataset.name,
+        "dataset_sha256": _sha256_file(resolved_dataset),
+        "predictor_artifact": predictor_path.name,
+        "predictor_sha256": _sha256_file(predictor_path),
         "num_scenarios": len(results),
-        "mae_pp": round(mae_pp, 4),
-        "max_error_pp": round(max_err_pp, 4),
-        "passes_gate": bool(zero_failures and mae_pp <= 2.0 and max_err_pp <= 5.0),
-        "passes_excellence": bool(zero_failures and mae_pp <= 1.0 and max_err_pp <= 5.0),
+        "mae_pp": round(matrix_eval.mae_pp, 4),
+        "max_error_pp": round(matrix_eval.max_abs_error_pp, 4),
+        "all_integrity_ok": all_integrity_ok,
+        "passes_gate": passes_gate,
+        "passes_excellence": passes_excellence,
         "results": results,
     }
     Path(args.report_json).write_text(
@@ -301,7 +364,7 @@ def main() -> int:
         f"MaxAE={payload['max_error_pp']:.4f}pp, passes_gate={payload['passes_gate']}",
         flush=True,
     )
-    return 0
+    return 0 if passes_gate else 1
 
 
 if __name__ == "__main__":

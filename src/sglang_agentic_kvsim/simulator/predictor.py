@@ -180,8 +180,12 @@ class _Segment:
         if not self.exact or not np.all(np.isfinite(self.latencies) & (self.latencies > 0)):
             raise ValueError("Expected a non-empty table of positive finite latencies")
         x = np.asarray([_features(key) for key in self.exact], dtype=float)
+        x9 = np.asarray([_extended_features(key) for key in self.exact], dtype=float)
         self.minimum = x.min(axis=0)
         self.maximum = x.max(axis=0)
+        self.span = np.maximum(self.maximum - self.minimum, 1.0)
+        self.ext_min = x9.min(axis=0)
+        self.ext_max = x9.max(axis=0)
         self.weights = np.asarray(data.get("weights"))
         self.intercept = data.get("intercept")
         self.overhead_ms = float(data.get("overhead_ms", 0.0))
@@ -193,14 +197,25 @@ class _Segment:
         self.points = (x[:, :3] - self.mean) / self.scale
         self.tree = None
 
-    def predict_residual(self, lengths: Sequence[tuple[int, int]]) -> float:
+    def predict_residual(
+        self, lengths: Sequence[tuple[int, int]], features: Sequence[float] | None = None
+    ) -> float:
         if not self.residual_trees:
             return 0.0
-        ext = _extended_features(lengths)
+        ext = np.asarray(_extended_features(lengths), dtype=float)
+        clamped = np.clip(ext, self.ext_min, self.ext_max)
         delta = self.residual_init_ms
         lr = self.residual_lr
         for tree in self.residual_trees:
-            delta += lr * _eval_tree(tree, ext)
+            delta += lr * _eval_tree(tree, clamped)
+        if features is not None:
+            feat_arr = np.asarray(features, dtype=float)
+            excess = np.maximum(0.0, self.minimum - feat_arr) + np.maximum(
+                0.0, feat_arr - self.maximum
+            )
+            dist = float(np.sum(excess / self.span))
+            if dist > 0.0:
+                delta *= math.exp(-dist)
         return delta
 
     def interpolate(self, features: tuple, k: int) -> float:
@@ -269,11 +284,9 @@ class CalibratedBatchLatencyModel:
             ms = None
             if cfg.kind == PredictorKind.CALIBRATED_ML and segment.intercept is not None:
                 base_ms = float(segment.intercept + segment.weights @ x)
-                if not outside:
-                    cand = base_ms + segment.predict_residual(lengths)
+                if not outside or segment.residual_trees:
+                    cand = base_ms + segment.predict_residual(lengths, x)
                     ms = cand if cand > 0 else base_ms
-                elif segment.residual_trees and base_ms > 0:
-                    ms = base_ms
             if ms is None or ms <= 0:
                 self.knn_fallbacks += 1
                 ms = segment.interpolate(x, cfg.knn_k)

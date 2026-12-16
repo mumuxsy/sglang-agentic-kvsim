@@ -186,3 +186,21 @@ def test_residual_trees_overhead_and_monotonic_extrapolation(tmp_path: Path):
     assert extrap_large > extrap_small > in_box
     assert model.extrapolations == 2
     assert model.knn_fallbacks == 0
+
+
+def test_real_latency_artifact_boundary_continuity():
+    artifact = Path(__file__).resolve().parents[1] / "configs/qwen3_0_6b_rtx4090_latency.json"
+    model = CalibratedBatchLatencyModel(
+        PredictorConfig(kind=PredictorKind.CALIBRATED_ML, artifact_path=str(artifact))
+    )
+    boundary_pairs = [
+        (True, [(1024, 23424)], [(1024, 23440)]),
+        (True, [(2048, 22400)], [(2048, 22416)]),
+        (False, [(1, 24464)] * 4, [(1, 24480)] * 4),
+        (False, [(1, 24464)] * 8, [(1, 24480)] * 8),
+    ]
+    for is_extend, before, after in boundary_pairs:
+        t_before = model.predict_ms(is_extend, before)
+        t_after = model.predict_ms(is_extend, after)
+        assert t_after >= t_before
+        assert t_after - t_before < 5.0

@@ -14,6 +14,7 @@ class EffectiveServerConfig(BaseModel):
     max_total_tokens: int
     page_size: int = 1
     chunked_prefill_size: int | None = None
+    max_prefill_tokens: int | None = None
     schedule_policy: str = "fcfs"
     enable_priority_scheduling: bool = False
     disable_overlap_schedule: bool = False

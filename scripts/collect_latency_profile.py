@@ -94,21 +94,26 @@ def _warmup_server(url: str, max_total_tokens: int) -> None:
 
 
 def _stop_server(proc: subprocess.Popen[bytes]) -> None:
-    if proc.poll() is None:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        if proc.poll() is None:
             proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired:
+        try:
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
         except ProcessLookupError:
             pass
+        proc.wait()
+    except ProcessLookupError:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
 
 def _collect_pass(
     *,
     model_path: str,
-    dataset_path: Path,
+    dataset_path: str | Path,
     max_total_tokens: int,
     page_size: int,
     chunked_prefill_size: int,
@@ -231,13 +236,9 @@ def _filter_cold_start_outliers(
     return kept, dropped
 
 
-def _evaluate_fit(steps: list[dict]) -> dict[str, dict[str, float | int]]:
-    rng = np.random.default_rng(42)
-    order = rng.permutation(len(steps))
-    split = max(1, int(len(steps) * 0.8))
-    train_steps = [steps[i] for i in order[:split]]
-    val_steps = [steps[i] for i in order[split:]]
-
+def _evaluate_fit(
+    train_steps: list[dict], val_steps: list[dict]
+) -> dict[str, dict[str, float | int]]:
     with tempfile.TemporaryDirectory(prefix="kvsim_cal_eval_") as tmp:
         artifact = Path(tmp) / "cal.json"
         fit_calibrated_latency_model(train_steps, artifact)
@@ -275,6 +276,52 @@ def _evaluate_fit(steps: list[dict]) -> dict[str, dict[str, float | int]]:
     return report
 
 
+def _evaluate_random_split(
+    raw_steps: list[dict], max_residual_ratio: float
+) -> dict[str, dict[str, float | int]]:
+    rng = np.random.default_rng(42)
+    order = rng.permutation(len(raw_steps))
+    split = max(1, int(len(raw_steps) * 0.8))
+    train_idx = sorted(order[:split].tolist())
+    val_idx = sorted(order[split:].tolist())
+    train_clean, _ = _filter_cold_start_outliers([raw_steps[i] for i in train_idx], max_residual_ratio)
+    val_clean, _ = _filter_cold_start_outliers([raw_steps[i] for i in val_idx], max_residual_ratio)
+    return _evaluate_fit(train_clean, val_clean)
+
+
+def _split_contiguous_runs(steps: list[dict]) -> list[list[dict]]:
+    if not steps:
+        return []
+    runs: list[list[dict]] = [[steps[0]]]
+    for row in steps[1:]:
+        prev = runs[-1][-1]
+        if (
+            "start_timestamp" in row
+            and "end_timestamp" in prev
+            and (
+                float(row["start_timestamp"]) < float(prev["start_timestamp"])
+                or float(row["start_timestamp"]) - float(prev["end_timestamp"]) > 30.0
+            )
+        ):
+            runs.append([row])
+        else:
+            runs[-1].append(row)
+    return runs
+
+
+def _evaluate_run_holdout(
+    raw_steps: list[dict], max_residual_ratio: float
+) -> dict[str, dict[str, float | int]]:
+    runs = _split_contiguous_runs(raw_steps)
+    if len(runs) < 2:
+        return {}
+    train_raw = [row for run in runs[:-1] for row in run]
+    val_raw = list(runs[-1])
+    train_clean, _ = _filter_cold_start_outliers(train_raw, max_residual_ratio)
+    val_clean, _ = _filter_cold_start_outliers(val_raw, max_residual_ratio)
+    return _evaluate_fit(train_clean, val_clean)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Collect GPU step latency profile and fit predictor.")
     parser.add_argument("--model-path", required=True)
@@ -295,7 +342,7 @@ def main() -> int:
         for cap in args.capacities:
             steps = _collect_pass(
                 model_path=args.model_path,
-                dataset_path=Path(args.dataset),
+                dataset_path=args.dataset,
                 max_total_tokens=cap,
                 page_size=args.page_size,
                 chunked_prefill_size=args.chunked_prefill_size,
@@ -313,7 +360,8 @@ def main() -> int:
     clean_steps, outliers_excluded = _filter_cold_start_outliers(
         all_steps, args.max_outlier_ratio
     )
-    val_metrics = _evaluate_fit(clean_steps)
+    val_metrics = _evaluate_random_split(all_steps, args.max_outlier_ratio)
+    holdout_metrics = _evaluate_run_holdout(all_steps, args.max_outlier_ratio)
     artifact = fit_calibrated_latency_model(clean_steps, Path(args.model_output))
     summary = {
         "total_raw_steps": len(all_steps),
@@ -332,7 +380,8 @@ def main() -> int:
             }
             for mode, payload in artifact.items()
         },
-        "validation_80_20": val_metrics,
+        "validation_80_20_in_calib": val_metrics,
+        "validation_run_holdout_cap32k_to_64k": holdout_metrics,
     }
     metrics_out = Path(args.metrics_output)
     metrics_out.parent.mkdir(parents=True, exist_ok=True)

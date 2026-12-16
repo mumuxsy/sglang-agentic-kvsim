@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import struct
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -178,10 +179,17 @@ def _kpi_html() -> str:
         third_label = "Cross-Config Robustness"
         third_val = f"{cross['mae_pp']:.3f} pp"
         third_sub = f"MaxAE {cross['max_error_pp']:.3f} pp ({cross['num_scenarios']} configs)"
+    elif mat and mat.get("repeat_stats"):
+        rstats = mat["repeat_stats"]
+        stds = [float(v["std_pp"]) for v in rstats.values()]
+        zero_cnt = sum(1 for s in stds if s == 0.0)
+        third_label = "3x Repeat Determinism"
+        third_val = f"{min(stds):.3f}–{max(stds):.3f} pp"
+        third_sub = f"{zero_cnt}/{len(stds)} cells at 0.000 pp std"
     else:
         third_label = "3x Repeat Determinism"
-        third_val = "0.000 pp std"
-        third_sub = "SLRU & Priority repeat variance"
+        third_val = "N/A"
+        third_sub = "Repeat stats unavailable"
     if scale and scale.get("runs"):
         top_run = max(scale["runs"], key=lambda r: r["max_total_tokens"])
         scale_val = f"{top_run['max_total_tokens'] // 1024:,}K slots"
@@ -190,8 +198,8 @@ def _kpi_html() -> str:
             f"{top_run['peak_worker_rss_mib'] / 1024:.2f} GiB RSS"
         )
     else:
-        scale_val = "1,024K slots"
-        scale_sub = "Pure CPU weight-free HiSim"
+        scale_val = "N/A"
+        scale_sub = "256K scaling report unavailable"
 
     return (
         "<div class='kv-kpi-strip'>"
@@ -277,7 +285,9 @@ def _render_matrix_view(dataset_choice: str):
                 f"{r['signed_error_pp']:+.3f} pp",
                 f"{r['abs_error_pp']:.3f} pp",
                 f"{r['duration_ratio']:.4f}x",
-                "PASS" if r["abs_error_pp"] <= 5.0 else "FAIL",
+                "PASS"
+                if r.get("passes_cell_gate", r["abs_error_pp"] <= 5.0 and r.get("server_failed", 0) == 0 and r.get("sim_failed", 0) == 0)
+                else "FAIL",
             ]
             for r in rows
         ]
@@ -424,7 +434,15 @@ def _render_matrix_view(dataset_choice: str):
             f"{c['signed_error_pp']:+.3f} pp",
             f"{c['abs_error_pp']:.3f} pp",
             f"{c['server_repeat_std_pp']:.3f} pp" if c.get("server_repeat_std_pp") is not None else "-",
-            "PASS" if c["abs_error_pp"] <= 5.0 else "FAIL",
+            "PASS"
+            if (
+                c["abs_error_pp"] <= 5.0
+                and c.get("server_failed", 0) == 0
+                and c.get("sim_failed", 0) == 0
+                and c.get("server_num_requests", 0) == c.get("sim_num_requests", 0)
+                and c.get("server_num_requests", 0) > 0
+            )
+            else "FAIL",
         ]
         for c in cells
     ]
@@ -483,15 +501,16 @@ def _render_planner(dataset_choice: str, target_hit_pct: float, model_preset: st
     else:
         srv_text = f"Real Server Ground Truth: Target {target_hit_pct:.1f}% exceeds max evaluated budget."
 
-    match_badge = (
-        "EXACT CAPACITY MATCH"
-        if (sim_rec and srv_rec and sim_rec[0] == srv_rec[0])
-        or (sim_rec is None and srv_rec is None)
-        else "ADJACENT CAPACITY TIER"
-    )
+    if sim_rec is None and srv_rec is None:
+        match_badge = "TARGET EXCEEDS EVALUATED BUDGET"
+    elif sim_rec and srv_rec and sim_rec[0] == srv_rec[0]:
+        match_badge = "EXACT CAPACITY MATCH"
+    else:
+        match_badge = "ADJACENT CAPACITY TIER"
     summary_html = (
         f"<div class='kv-diag-bar'>"
-        f"<strong>[{match_badge}]</strong> Target >= {target_hit_pct:.1f}% | {model_preset}<br/>"
+        f"<strong>[{match_badge}]</strong> Target >= {target_hit_pct:.1f}% | {model_preset} "
+        f"(KV VRAM scaled from Qwen3-0.6B hit-rate curves)<br/>"
         f"{sim_text}<br/>{srv_text}</div>"
     )
 
@@ -619,28 +638,43 @@ def _render_divergence(dataset_choice: str, cell_key: str):
     return header, fig
 
 
+MAX_TRACE_BYTES = 32 * 1024 * 1024
+
+
 def _load_trace_payload(path: Path) -> dict[str, Any]:
     if path.suffix == ".gz":
-        with gzip.open(path, "rt", encoding="utf-8") as stream:
-            raw = stream.read()
+        with gzip.open(path, "rb") as stream:
+            raw_bytes = stream.read(MAX_TRACE_BYTES + 1)
     else:
-        raw = path.read_text(encoding="utf-8")
-    stripped = raw.lstrip()
-    if stripped.startswith("{") and '"sessions"' in stripped[:400]:
-        return json.loads(raw)
-    sessions = []
-    meta: dict[str, Any] = {}
-    for line in raw.splitlines():
-        if not line.strip():
-            continue
-        row = json.loads(line)
-        if "metadata" in row and "turns" not in row:
-            meta = row["metadata"]
-        elif row.get("record_type") == "session":
-            sessions.append(row["session"])
-        elif "turns" in row:
-            sessions.append(row)
-    return {"metadata": meta, "sessions": sessions}
+        with path.open("rb") as stream:
+            raw_bytes = stream.read(MAX_TRACE_BYTES + 1)
+    if len(raw_bytes) > MAX_TRACE_BYTES:
+        raise ValueError(f"Trace exceeds {MAX_TRACE_BYTES // (1024 * 1024)} MiB decompressed limit")
+    raw = raw_bytes.decode("utf-8")
+    name_lower = path.name.lower()
+    is_jsonl = name_lower.endswith((".jsonl", ".jsonl.gz"))
+    if not is_jsonl:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or not isinstance(data.get("sessions"), list):
+            raise ValueError("JSON trace must contain a top-level 'sessions' list")
+        payload = {"metadata": data.get("metadata") or {}, "sessions": data["sessions"]}
+    else:
+        sessions = []
+        meta: dict[str, Any] = {}
+        for line in raw.splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if "metadata" in row and "turns" not in row:
+                meta = row["metadata"]
+            elif row.get("record_type") == "session":
+                sessions.append(row["session"])
+            elif "turns" in row:
+                sessions.append(row)
+        payload = {"metadata": meta, "sessions": sessions}
+    if not payload["sessions"]:
+        raise ValueError("Trace contains zero sessions")
+    return payload
 
 
 def _run_serial_page_lru(payload: dict[str, Any], capacity: int, page_size: int) -> dict[str, Any]:
@@ -670,53 +704,74 @@ def _run_serial_page_lru(payload: dict[str, Any], capacity: int, page_size: int)
             if hash_scope == "global"
             else f"{sess.get('trace_id') or sess.get('session_id', '')}:"
         )
-        prev_hashes: list[str] | None = None
+        prev_seq: list[Any] | None = None
         for t in sess.get("turns", []):
             if role == "subagent":
                 sub_turns += 1
             else:
                 main_turns += 1
+            in_toks = t.get("input_token_ids")
+            out_toks = t.get("recorded_output_token_ids")
             hashes = list(t.get("hash_ids") or [])
-            plen = int(t.get("input_len") or 0)
-            olen = int(t.get("output_len") or 0)
+            plen = len(in_toks) if in_toks is not None else int(t.get("input_len") or 0)
+            olen = len(out_toks) if out_toks is not None else int(t.get("output_len") or 0)
             prompt_lens.append(plen)
-            if prev_hashes is not None:
+            cur_seq: list[Any] = list(in_toks) if in_toks is not None else hashes
+            if prev_seq is not None and cur_seq:
                 adj_pairs += 1
                 lcp = 0
-                for a, b in zip(prev_hashes, hashes):
+                for a, b in zip(prev_seq, cur_seq):
                     if a == b:
                         lcp += 1
                     else:
                         break
-                if lcp < len(prev_hashes):
+                if lcp < len(prev_seq):
                     non_mono += 1
-            prev_hashes = hashes
+            prev_seq = cur_seq
 
             prefix = hashlib.sha256()
             cached = 0
-            total_pages = (plen + olen) // page_size
-            prompt_pages = plen // page_size
             turn_id = str(t.get("turn_id", ""))
-            for p in range(total_pages):
-                if p < prompt_pages:
-                    blk_idx = p // pages_per_block
-                    sub_idx = p % pages_per_block
-                    if blk_idx < len(hashes):
-                        page_sig = f"B:{scope_prefix}{hashes[blk_idx]}:{sub_idx}"
+            if in_toks is not None:
+                tokens = list(in_toks) + (
+                    list(out_toks)
+                    if out_toks is not None
+                    else [31000 + (i % 1000) for i in range(olen)]
+                )
+                for end in range(page_size, len(tokens) + 1, page_size):
+                    prefix.update(struct.pack(f"<{page_size}I", *tokens[end - page_size : end]))
+                    key = prefix.digest()
+                    if key in cache:
+                        if end <= plen and end == cached + page_size:
+                            cached = end
+                        cache.move_to_end(key)
                     else:
-                        page_sig = f"T:{turn_id}:{p}"
-                else:
-                    page_sig = f"O:{turn_id}:{p}"
-                prefix.update(page_sig.encode("utf-8"))
-                key = prefix.digest()
-                if key in cache:
-                    if p < prompt_pages and p * page_size == cached:
-                        cached += page_size
-                    cache.move_to_end(key)
-                else:
-                    cache[key] = None
-                    if len(cache) > max_pages:
-                        cache.popitem(last=False)
+                        cache[key] = None
+                        if len(cache) > max_pages:
+                            cache.popitem(last=False)
+            else:
+                total_pages = (plen + olen) // page_size
+                prompt_pages = plen // page_size
+                for p in range(total_pages):
+                    if p < prompt_pages:
+                        blk_idx = p // pages_per_block
+                        sub_idx = p % pages_per_block
+                        if blk_idx < len(hashes):
+                            page_sig = f"B:{scope_prefix}{hashes[blk_idx]}:{sub_idx}"
+                        else:
+                            page_sig = f"T:{turn_id}:{p}"
+                    else:
+                        page_sig = f"O:{turn_id}:{p}"
+                    prefix.update(page_sig.encode("utf-8"))
+                    key = prefix.digest()
+                    if key in cache:
+                        if p < prompt_pages and p * page_size == cached:
+                            cached += page_size
+                        cache.move_to_end(key)
+                    else:
+                        cache[key] = None
+                        if len(cache) > max_pages:
+                            cache.popitem(last=False)
 
             total_prompt += plen
             total_cached += cached

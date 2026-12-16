@@ -36,20 +36,68 @@
       ]
     }
   },
-  "validation_80_20": {
+  "validation_80_20_in_calib": {
     "extend": {
-      "val_steps": 183,
-      "mean_actual_ms": 254.01814873781962,
-      "mae_ms": 2.841356205180573,
-      "rmse_ms": 6.008682456005726,
-      "mape_pct": 1.5008548658396494
+      "val_steps": 192,
+      "mean_actual_ms": 237.97390292694823,
+      "mae_ms": 2.8754444933549395,
+      "rmse_ms": 5.772172375379144,
+      "mape_pct": 1.6863788613266681
     },
     "decode": {
-      "val_steps": 715,
-      "mean_actual_ms": 15.93602317643036,
-      "mae_ms": 0.6636621062717207,
-      "rmse_ms": 0.9915401369499524,
-      "mape_pct": 4.072757106454597
+      "val_steps": 706,
+      "mean_actual_ms": 16.02991359049808,
+      "mae_ms": 0.7087030953601717,
+      "rmse_ms": 1.1833374910273216,
+      "mape_pct": 4.231442206409484
+    }
+  },
+  "validation_run_holdout_cap32k_to_64k": {
+    "extend": {
+      "val_steps": 426,
+      "mean_actual_ms": 240.09296578421265,
+      "mae_ms": 3.45777434254063,
+      "rmse_ms": 6.69520295179674,
+      "mape_pct": 1.8755876133088882
+    },
+    "decode": {
+      "val_steps": 1423,
+      "mean_actual_ms": 16.241071382364456,
+      "mae_ms": 1.1826080983632585,
+      "rmse_ms": 2.326721216386729,
+      "mape_pct": 6.162254915349138
+    }
+  },
+  "calibration_closed_loop_duration_ablation": {
+    "ridge5_baseline": {
+      "mean_rel_error_pct": 3.03,
+      "capacities": {
+        "32768": {
+          "actual_server_s": 172.96,
+          "sim_duration_s": 168.71,
+          "rel_error_pct": 2.46
+        },
+        "65536": {
+          "actual_server_s": 129.73,
+          "sim_duration_s": 125.04,
+          "rel_error_pct": 3.61
+        }
+      }
+    },
+    "ridge5_gbr50_overhead": {
+      "mean_rel_error_pct": 1.5,
+      "capacities": {
+        "32768": {
+          "actual_server_s": 172.96,
+          "sim_duration_s": 171.54,
+          "rel_error_pct": 0.82
+        },
+        "65536": {
+          "actual_server_s": 129.73,
+          "sim_duration_s": 126.91,
+          "rel_error_pct": 2.17
+        }
+      }
     }
   }
 }

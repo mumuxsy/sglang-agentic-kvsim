@@ -95,15 +95,20 @@ def _warmup_server(url: str, max_total_tokens: int) -> None:
 
 
 def _stop_server(proc: subprocess.Popen[bytes]) -> None:
-    if proc.poll() is None:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        if proc.poll() is None:
             proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired:
+        try:
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
         except ProcessLookupError:
             pass
+        proc.wait()
+    except ProcessLookupError:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
 
 def _load_saved_run(run_dir: Path) -> tuple[list[RequestExecutionRecord], RunSummary]:
@@ -261,7 +266,7 @@ def main() -> int:
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
 
-    dataset = load_dataset(Path(args.dataset))
+    dataset = load_dataset(args.dataset)
     sim_model = args.sim_model_path or args.model_path
     out_root = Path(args.output_dir)
     out_root.mkdir(parents=True, exist_ok=True)

@@ -332,8 +332,16 @@ def test_modelscope_uri_resolution(tmp_path: Path, monkeypatch) -> None:
 
     from sglang_agentic_kvsim.trace import load_dataset, resolve_dataset_path
 
-    with pytest.raises(ValueError, match="Invalid ModelScope dataset URI"):
-        resolve_dataset_path("ms://only-owner/no-file")
+    for bad_uri in (
+        "ms://only-owner/no-file",
+        "ms://aa/bb/../f",
+        "ms://aa/bb//f",
+        "ms:///aa/bb/f/",
+        "ms://aa/bb/f?q#h",
+        "ms://aa/bb/sub\\file",
+    ):
+        with pytest.raises(ValueError, match="Invalid ModelScope dataset URI"):
+            resolve_dataset_path(bad_uri)
 
     sample = build_synthetic_reconciliation_dataset()
     local_file = tmp_path / "remote_sample.json"

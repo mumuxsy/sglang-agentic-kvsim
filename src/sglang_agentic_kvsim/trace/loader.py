@@ -72,21 +72,39 @@ def resolve_dataset_path(source: str | Path) -> Path:
         return source
     if not source.startswith("ms://"):
         return Path(source)
-    remainder = source[5:].strip("/")
-    parts = remainder.split("/", 2)
-    if len(parts) != 3 or not all(parts):
+    remainder = source[5:]
+    if (
+        not remainder
+        or remainder.startswith("/")
+        or remainder.endswith("/")
+        or "\\" in remainder
+        or "?" in remainder
+        or "#" in remainder
+    ):
         raise ValueError(
             f"Invalid ModelScope dataset URI '{source}'; expected ms://<owner>/<repo>/<file_path>"
         )
-    repo_id = f"{parts[0]}/{parts[1]}"
-    file_path = parts[2]
+    segments = remainder.split("/")
+    if len(segments) < 3 or any(seg in ("", ".", "..") for seg in segments):
+        raise ValueError(
+            f"Invalid ModelScope dataset URI '{source}'; empty or relative path segments are not allowed"
+        )
+    repo_id = f"{segments[0]}/{segments[1]}"
+    file_path = "/".join(segments[2:])
     try:
         from modelscope.hub.file_download import dataset_file_download
     except ImportError as exc:
         raise ImportError(
-            "Loading ms:// datasets requires modelscope; install with `pip install modelscope`"
+            f"Loading '{source}' requires modelscope; install with "
+            '`pip install "sglang-agentic-kvsim[modelscope]"` or pass a local dataset path.'
         ) from exc
-    return Path(dataset_file_download(dataset_id=repo_id, file_path=file_path))
+    try:
+        return Path(dataset_file_download(dataset_id=repo_id, file_path=file_path))
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to download ModelScope dataset URI '{source}'; check network connectivity "
+            "or pass a local .json/.jsonl.gz path."
+        ) from exc
 
 
 def load_dataset(path: str | Path) -> AgenticTraceDataset:

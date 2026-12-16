@@ -42,7 +42,7 @@ flowchart LR
 
 - `sglang_agentic_kvsim.trace`：定义包含主/子代理 DAG 依赖的规范化 Schema，支持块哈希紧凑存储与按需展开，原生支持 `ms://<owner>/<repo>/<file>` 魔搭 Hub URI 自动拉取，并支持单向导出为 SGLang `bench_serving --dataset-name agentic-trace` 兼容格式（精确块级缓存对账采用 `/generate` 的 `input_ids` 路径）。
 - `sglang_agentic_kvsim.replay`：同时支持 `/generate` (基于 `input_ids`) 与 `/v1/chat/completions` 的闭环回放器，自动读取 `/get_server_info` 有效运行配置，执行 `/flush_cache` 重试保护，并同时记录逐请求精确汇总与 Prometheus 计数器增量以规避瞬时 Gauge 失真。
-- `sglang_agentic_kvsim.simulator`：在独立子进程中运行真实 SGLang `Scheduler`、`PrefillAdder`、`TokenToKVPoolAllocator` 与 `UnifiedRadixCache`，补齐闭环事件堆、确定性防碰撞输出采样 (`FIXED_HISTORY` / `EXACT_OUTPUT`)、`_evict` 诊断统计，以及经真机步耗时拟合的 `Ridge-5` 物理骨干 + `GBR-50` 残差树 + 步间调度开销预测器（纯 JSON 序列化，超域时自动退回单调正系数物理外推）。
+- `sglang_agentic_kvsim.simulator`：在独立子进程中运行真实 SGLang `Scheduler`、`PrefillAdder`、`TokenToKVPoolAllocator` 与 `UnifiedRadixCache`，补齐闭环事件堆、确定性防碰撞输出采样 (`FIXED_HISTORY` / `EXACT_OUTPUT`)、`_evict` 诊断统计，以及经真机步耗时拟合的 `Ridge-5` 物理骨干 + `GBR-50` 残差树 + 活跃步间调度开销预测器（纯 JSON 序列化，超域时通过指数衰减平滑过渡至非负 `Ridge-5` 物理外推段，消除边界断层）。
 - `sglang_agentic_kvsim.evaluation`：计算策略与容量全矩阵 MAE / MaxAE（对失败或缺失请求严格失败关闭）、多层消融基线、首分叉请求定位器 (First-Divergence Locator) 以及按命中率目标推荐最小 KV 槽位与最优策略的容量规划器。
 
 ## 安装方式
@@ -118,7 +118,7 @@ kvsim diagnose \
 
 全部真机对照实验均在单台 Linux 工作站（NVIDIA GeForce RTX 4090 Laptop GPU 16 GiB、93 GiB 内存）上使用真实 `Qwen/Qwen3-0.6B` 权重与 `SGLang 1.0.0` (`--attention-backend triton --disable-overlap-schedule --disable-decode-cuda-graph --disable-prefill-cuda-graph --page-size 16 --chunked-prefill-size 2048`) 实测完成。
 
-实验严格隔离原始轨迹索引（清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。步级耗时模型仅在 `weka_calib_train`（5 条独立轨迹、45 个会话、126 轮请求）上采集拟合一次：原始采集 4,491 步，经通用冷启动异常过滤规则 (`actual_ms > 4.0 * initial_ridge_pred_ms`) 剔除 4 个冷启动 Triton JIT 步后，使用 4,487 个稳态步完成拟合。当前提交已将步耗时模型由基础 5 特征非负 Ridge（80/20 验证 MAPE：`extend` 3.85%、`decode` 5.25%）升级为 `Ridge-5` 物理骨干 + 50 棵 `GBR` 残差树 + 活跃步间调度开销模型，80/20 前向步验证 MAPE 进一步降至 `extend` **1.50%**、`decode` **4.07%**，且在 `weka_calib_train` 闭环时长回放上的平均相对误差由 `3.03%` 降至 `1.49%`（详见 [configs/qwen3_0_6b_rtx4090_latency_metrics.json](configs/qwen3_0_6b_rtx4090_latency_metrics.json)）。下方主表继续完整保留已归档的全量 32 组真机实测对照基线。
+实验严格隔离原始轨迹索引（清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。步级耗时模型仅在 `weka_calib_train`（5 条独立轨迹、45 个会话、126 轮请求）上采集拟合一次：原始采集 4,491 步，经通用冷启动异常过滤规则 (`actual_ms > 4.0 * initial_ridge_pred_ms`) 剔除 4 个冷启动 Triton JIT 步后，使用 4,487 个稳态步完成拟合。当前提交已将步耗时模型由基础 5 特征非负 Ridge（80/20 验证 MAPE：`extend` 3.85%、`decode` 5.25%）升级为 `Ridge-5` 物理骨干 + 50 棵 `GBR` 残差树 + 活跃步间调度开销模型：在训练折内独立过滤冷启动异常后的校准集 80/20 随机步验证 MAPE 降至 `extend` **1.69%**、`decode` **4.23%**，按采集轮次隔离（32K 训练预测 64K 独立运行）的跨运行验证 MAPE 为 `extend` **1.88%**、`decode` **6.16%**，且在 `weka_calib_train` 闭环时长回放上的平均相对误差由 `3.03%` 降至 `1.50%`（全部实测细节归档于 [configs/qwen3_0_6b_rtx4090_latency_metrics.json](configs/qwen3_0_6b_rtx4090_latency_metrics.json)）。下方主表继续完整保留已归档的全量 32 组真机实测对照基线。
 
 ### 1. 主校准矩阵：`weka_eval_matrix`（4 策略 × 5 档容量，共 20 组真实 Weka 对照）
 
@@ -255,6 +255,6 @@ python scripts/run_256k_cpu_scale.py \
 
 ## 已知边界与残余误差分析
 
-1. **已观测到的并发竞态与时序敏感点**：首分叉定位器在主矩阵与留出矩阵上均反复捕获到同一类早期分叉现象，即多个子代理在同一逻辑时刻 (`spawn_delay_s = 0`) 并发提交时，FastAPI 与本地 TCP 套接字的毫秒级入队顺序差异会交换共享前缀子代理的首命中归属；此外，步级耗时预测误差（3.85% 至 5.25% MAPE）与极短长度跨分布外推也会在内存紧张的淘汰边界放大单轮命中差异。
+1. **已观测到的并发竞态与时序敏感点**：首分叉定位器在主矩阵与留出矩阵上均反复捕获到同一类早期分叉现象，即多个子代理在同一逻辑时刻 (`spawn_delay_s = 0`) 并发提交时，FastAPI 与本地 TCP 套接字的毫秒级入队顺序差异会交换共享前缀子代理的首命中归属；此外，历史基线步级耗时预测误差（`Ridge-5` 为 3.85% 至 5.25% MAPE，新版 `Ridge-5 + GBR-50` 校准集折内过滤后 80/20 验证已降至 1.69% 至 4.23% MAPE）与极短长度跨分布外推也会在内存紧张的淘汰边界放大单轮命中差异。
 2. **真机内核预热与移动端 GPU 睿频波动**：在 Triton 注意力后端下，未预热的首次大长度前缀扩展会触发数百毫秒级内核 JIT 编译；移动端 GPU 在冷启动首轮也可能出现短暂睿频波动（如 `lru@45056` 首轮 51.29%，随后两轮稳定于 49.65%）。建议真机校准前始终执行带前缀扩展轮次的预热。
 3. **当前已验证范围与未覆盖项**：本仓库全部真机校准基于单卡 `Qwen3-0.6B`、`disable_overlap_schedule=True` 与纯 GPU 设备 KV 池完成，隐藏测试集最终成绩须由官方评测环境实测确认。开启 overlap schedule、多卡张量并行 (TP/PP)、HiCache L2 主机内存/磁盘卸载以及跨集群 Router 会话亲和调度属于后续扩展方向，暂未计入本次实测结论。
