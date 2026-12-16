@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import gzip
+import json
+from graphlib import TopologicalSorter
+from pathlib import Path
+from typing import Any
+
+from sglang_agentic_kvsim.trace.schema import (
+    AgenticSession,
+    AgenticTraceDataset,
+    AgenticTurn,
+    HashScope,
+    SessionRole,
+    TraceMetadata,
+)
+from sglang_agentic_kvsim.trace.token_codec import DeterministicBlockTokenCodec
+
+
+def validate_local_scopes(dataset: AgenticTraceDataset) -> None:
+    if dataset.metadata.hash_id_scope != HashScope.LOCAL:
+        return
+    codec = DeterministicBlockTokenCodec.from_metadata(dataset.metadata)
+    owners: dict[int, str] = {}
+    for session in dataset.sessions:
+        number = codec.scope_number(session.scope_id)
+        owner = owners.setdefault(number, session.trace_id)
+        if owner != session.trace_id:
+            raise ValueError(f"Local scope collision between traces {owner} and {session.trace_id}")
+
+
+def validate_turn_dependencies(sessions: list[AgenticSession]) -> None:
+    graph = TopologicalSorter()
+    by_id = {session.session_id: session for session in sessions}
+    for session in sessions:
+        predecessor = session.spawn_after_turn_id
+        if predecessor is not None and session.parent_session_id is not None:
+            parent = by_id[session.parent_session_id]
+            if not any(turn.turn_id == predecessor for turn in parent.turns):
+                raise ValueError(f"{predecessor} is not a turn of {parent.session_id}")
+        for turn in session.turns:
+            if predecessor is not None:
+                graph.add(turn.turn_id, predecessor)
+            for dependency in turn.wait_for_session_ids:
+                graph.add(turn.turn_id, by_id[dependency].turns[-1].turn_id)
+            predecessor = turn.turn_id
+    graph.prepare()
+
+
+def _is_jsonl(path: Path) -> bool:
+    suffix = path.with_suffix("").suffix if path.suffix == ".gz" else path.suffix
+    if suffix not in {".json", ".jsonl"}:
+        raise ValueError(f"Unsupported trace format: {path}")
+    return suffix == ".jsonl"
+
+
+def save_dataset(dataset: AgenticTraceDataset, path: Path) -> None:
+    jsonl = _is_jsonl(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "wt", encoding="utf-8") as stream:
+        if jsonl:
+            stream.write(dataset.model_dump_json(include={"metadata"}) + "\n")
+            for session in dataset.sessions:
+                stream.write(session.model_dump_json() + "\n")
+        else:
+            stream.write(dataset.model_dump_json())
+
+
+def load_dataset(path: Path) -> AgenticTraceDataset:
+    jsonl = _is_jsonl(path)
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as stream:
+        if jsonl:
+            header = json.loads(stream.readline())
+            sessions = [AgenticSession.model_validate_json(line) for line in stream if line.strip()]
+            dataset = AgenticTraceDataset(**header, sessions=sessions)
+        else:
+            dataset = AgenticTraceDataset.model_validate_json(stream.read())
+    validate_local_scopes(dataset)
+    validate_turn_dependencies(dataset.sessions)
+    return dataset
+
+
+def _export_turn(
+    session: AgenticSession, turn: AgenticTurn, synthesize_text_messages: bool
+) -> dict[str, Any]:
+    messages = turn.messages
+    if not messages and synthesize_text_messages:
+        messages = [{"role": "user", "content": f"Continue task {turn.turn_id}."}]
+    if not messages or any(not msg.get("role") or "content" not in msg for msg in messages):
+        raise ValueError(f"Turn {turn.turn_id} requires messages with role and content")
+    return {
+        "messages": messages,
+        "prompt_tokens": turn.input_len,
+        "session_id": session.session_id,
+        "arrival_time_s": session.arrival_time_s,
+        "think_time_s": turn.think_time_s,
+        "output_tokens": turn.output_len,
+        "priority": session.priority if turn.priority is None else turn.priority,
+        "hash_ids": turn.hash_ids,
+        "recorded_assistant": turn.recorded_assistant_text,
+    }
+
+
+def export_sglang_agentic_trace_json(
+    dataset: AgenticTraceDataset,
+    path: Path,
+    *,
+    max_conversations: int | None = None,
+    synthesize_text_messages: bool = True,
+) -> dict[str, Any]:
+    if max_conversations is not None and max_conversations < 1:
+        raise ValueError("max_conversations must be positive")
+    data = {
+        "metadata": dataset.metadata.model_dump(mode="json"),
+        "conversations": [
+            [_export_turn(session, turn, synthesize_text_messages) for turn in session.turns]
+            for session in dataset.sessions[:max_conversations]
+        ],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as stream:
+        json.dump(data, stream, ensure_ascii=False)
+    return data
+
+
+def build_synthetic_reconciliation_dataset(*, block_size: int = 64) -> AgenticTraceDataset:
+    if block_size < 4:
+        raise ValueError("block_size must be at least 4")
+
+    def session(
+        name: str, prompts: list[list[int]], priority: int, parent: AgenticSession | None = None
+    ) -> AgenticSession:
+        trace_id = parent.trace_id if parent else name
+        return AgenticSession(
+            session_id=name,
+            trace_id=trace_id,
+            scope_id=trace_id,
+            priority=priority,
+            role=SessionRole.SUBAGENT if parent else SessionRole.MAIN,
+            parent_session_id=parent.session_id if parent else None,
+            spawn_after_turn_id=parent.turns[1].turn_id if parent else None,
+            turns=[
+                AgenticTurn(
+                    turn_id=f"{name}:{index}",
+                    turn_index=index,
+                    hash_ids=blocks,
+                    input_len=block_size * len(blocks),
+                    output_len=8,
+                    think_time_s=0.01 if index else 0,
+                    priority=priority,
+                )
+                for index, blocks in enumerate(prompts)
+            ],
+        )
+
+    main = session("main", [[1, 2], [1, 2, 3], [1, 4], [1, 2, 3, 5]], 2)
+    left = session("left", [[1, 2, 3, 6], [1, 2, 3, 6, 7]], 0, main)
+    right = session("right", [[1, 2, 3, 8], [1, 2, 3, 9]], 1, main)
+    main.turns[2].wait_for_session_ids = [left.session_id, right.session_id]
+    pressure = session("pressure", [list(range(i, i + 8)) for i in range(0, 64, 8)], 0)
+    return AgenticTraceDataset(
+        metadata=TraceMetadata(
+            dataset_name="synthetic-reconciliation",
+            source_dataset="synthetic",
+            block_size=block_size,
+            extra={"suggested_max_total_tokens": 32 * block_size},
+        ),
+        sessions=[main, left, right, pressure],
+    )
