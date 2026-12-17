@@ -286,7 +286,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             f"| `{r['name']}` | `{r['schedule_policy']}` | `{r['enable_priority_scheduling']}` | "
             f"{r['page_size']} | `{r['policy']}` | {r['max_total_tokens']:,} | "
             f"{r['server_hit_rate_pct']:.2f}% | {r['sim_hit_rate_pct']:.2f}% | "
-            f"{r['abs_error_pp']:.3f} | {r['duration_ratio']:.4f} | "
+            f"{r['abs_error_pp']:.4f} | {r['duration_ratio']:.4f} | "
             f"{'PASS' if r['passes_cell_gate'] else 'FAIL'} |"
         )
     lines.append("")

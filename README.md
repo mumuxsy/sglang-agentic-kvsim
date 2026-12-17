@@ -170,19 +170,19 @@ Tier 1、Tier 2 与 Tier 4 结果归档在 [reports/matrix_weka_4x5_report.json]
 
 - **Calibrated ML 闭环 HiSim**：**MAE = 0.3197 pp，MaxAE = 0.6974 pp**（全部 12 组均低于 0.70 pp 且零失败；`slru@28672` 与 `tlru@28672` 均为 `0.0000 pp` 精确一致，`slru@45056` 三次真机复现标准差 `0.0000 pp`，`lru@45056` 为 `0.3551 pp`）
 - 对照基线：未校准线性 HiSim MAE = `2.0777 pp` (MaxAE `4.2281 pp`，未通过 2.0 pp 门槛)；串行页级 LRU MAE = `30.2179 pp` (MaxAE `41.6055 pp`)
-- **容量与策略选型一致性**：在 45,056（`lru`）与 65,536（`tlru`，Spearman = 1.0000 / Kendall = 1.0000）两档与真机最优策略完全一致；28,672 档位真机 `slru` (34.63%) 与 `priority` (34.53%) 仅差 0.10 pp（Spearman = 0.8000）；达到 50% 命中率目标的最小容量与策略建议与真机完全一致（65,536 槽位 + `tlru`）。合并主矩阵与留出集共 **32 组核心真机对照，加权总 MAE 为 0.2906 pp**。
+- **容量与策略选型一致性**：在 45,056（`lru`）与 65,536（`tlru`，Spearman = 1.0000 / Kendall = 1.0000）两档与真机最优策略完全一致；28,672 档位真机 `slru` (34.63%) 与 `priority` (34.53%) 仅差 0.10 pp（Spearman = 0.8000）；达到 50% 命中率目标的最小容量与策略建议与真机完全一致（65,536 槽位 + `tlru`）。合并主矩阵与留出集共 **32 组核心真机对照，直接平均总 MAE 为 0.2905 pp**。
 
 ### 4. 非默认服务端配置跨配置鲁棒性验证（零重训，5 场景）
 
-针对主办方评测环境可能启用的非默认 SGLang 服务端参数（最长前缀匹配调度 `--schedule-policy lpm`、优先级调度 `--enable-priority-scheduling`、token 级 RadixCache `--page-size 1`），我们在 `weka_eval_heldout` 上直接复用在 `fcfs, page_size=16` 下拟合的同一耗时模型开展 5 组真机对照（完整报告与配置回读校验见 [reports/cross_config_verification.md](reports/cross_config_verification.md)）。测试中我们发现并修复了零思考间隔闭环续轮在队列非空时同步抢占的因果漏洞（在 `hisim_hooks.py` 中对非空等待队列施加无参单步释放偏移 `now + 1e-6`），使 `--enable-priority-scheduling` 误差由 `-16.288 pp` 降至 **`0.000 pp`** 且对 FCFS 32 组零影响：
+针对主办方评测环境可能启用的非默认 SGLang 服务端参数（最长前缀匹配调度 `--schedule-policy lpm`、优先级调度 `--enable-priority-scheduling`、token 级 RadixCache `--page-size 1`），我们在 `weka_eval_heldout` 上直接复用在 `fcfs, page_size=16` 下拟合的同一耗时模型开展 5 组真机对照（完整报告与配置回读校验见 [reports/cross_config_verification.md](reports/cross_config_verification.md)）。测试中我们发现并修复了零思考间隔闭环续轮在队列非空时同步抢占的因果漏洞（在 `hisim_hooks.py` 中对非空等待队列施加无参单步释放偏移 `now + 1e-6`），使 `--enable-priority-scheduling` 误差由 `-16.288 pp` 降至 **`0.0000 pp`**，且经 32 组 FCFS 核心矩阵纯 CPU 复算确认命中率零变动（0/32 组变化）：
 
 | 场景 | 调度器 | 优先级调度 | Page Size | 逐出策略 | 真机命中率 | 仿真命中率 | 绝对误差 (pp) | 时长比 (Sim/Srv) | 门禁 |
 | --- | --- | :---: | ---: | --- | ---: | ---: | ---: | ---: | :---: |
-| `lpm_lru_45056` | `lpm` | 关 | 16 | `lru` | 60.66% | 58.56% | 2.099 | 1.1266 | PASS |
-| `lpm_slru_45056` | `lpm` | 关 | 16 | `slru` | 60.15% | 63.08% | 2.935 | 1.0419 | PASS |
-| `prio_sched_priority_45056` | `fcfs` | 开 | 16 | `priority` | 51.22% | 51.22% | **0.000** | 1.0166 | PASS |
-| `page1_lru_45056` | `fcfs` | 关 | 1 | `lru` | 44.42% | 43.72% | 0.698 | 1.0782 | PASS |
-| `page1_slru_45056` | `fcfs` | 关 | 1 | `slru` | 43.85% | 43.16% | 0.697 | 1.0953 | PASS |
+| `lpm_lru_45056` | `lpm` | 关 | 16 | `lru` | 60.66% | 58.56% | 2.0995 | 1.1266 | PASS |
+| `lpm_slru_45056` | `lpm` | 关 | 16 | `slru` | 60.15% | 63.08% | 2.9350 | 1.0419 | PASS |
+| `prio_sched_priority_45056` | `fcfs` | 开 | 16 | `priority` | 51.22% | 51.22% | **0.0000** | 1.0166 | PASS |
+| `page1_lru_45056` | `fcfs` | 关 | 1 | `lru` | 44.42% | 43.72% | 0.6984 | 1.0782 | PASS |
+| `page1_slru_45056` | `fcfs` | 关 | 1 | `slru` | 43.85% | 43.16% | 0.6974 | 1.0953 | PASS |
 
 5 组非默认配置均通过完整性与配置回读检查，**MAE = 1.2861 pp、MaxAE = 2.9350 pp（门禁 PASS）**。
 

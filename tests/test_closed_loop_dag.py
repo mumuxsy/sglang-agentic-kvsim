@@ -262,3 +262,26 @@ def test_one_tick_waiting_queue_causality_prevents_priority_teleportation():
     assert summary.num_failed == 0
     by_id = {r.turn_id: r for r in recs}
     assert by_id["low:0"].queue_end_time_s < by_id["high:1"].queue_end_time_s
+
+    fcfs_cfg = sim_cfg.model_copy(
+        update={
+            "eviction_policy": EvictionPolicy.LRU,
+            "enable_priority_scheduling": False,
+            "send_priority": False,
+        }
+    )
+    fcfs_recs, fcfs_summary = run_closed_loop_simulation(ds, fcfs_cfg)
+    assert fcfs_summary.num_failed == 0
+    fcfs_by_id = {r.turn_id: r for r in fcfs_recs}
+    assert fcfs_by_id["low:0"].queue_end_time_s < fcfs_by_id["high:1"].queue_end_time_s
+
+    solo_ds = AgenticTraceDataset(
+        metadata=TraceMetadata(dataset_name="causality_solo_empty_queue"),
+        sessions=[s_high],
+    )
+    solo_recs, solo_summary = run_closed_loop_simulation(solo_ds, fcfs_cfg)
+    assert solo_summary.num_failed == 0
+    solo_by_id = {r.turn_id: r for r in solo_recs}
+    assert solo_by_id["high:1"].submit_time_s == pytest.approx(
+        solo_by_id["high:0"].finish_time_s, abs=1e-9
+    )
