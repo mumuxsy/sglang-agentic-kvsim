@@ -37,10 +37,25 @@ POLICY_COLORS = {
 
 MODEL_KV_KIB_PER_TOKEN = {
     "Qwen3-0.6B (FP16/BF16, 112 KiB/tok)": 112.0,
+    "Qwen3-1.7B (BF16 GQA, 112 KiB/tok)": 112.0,
     "Qwen3-8B (BF16 GQA, 144 KiB/tok)": 144.0,
     "Qwen3-32B (BF16 GQA, 256 KiB/tok)": 256.0,
     "Qwen3-72B (BF16 GQA, 320 KiB/tok)": 320.0,
 }
+
+MATRIX_REPORTS = {
+    "weka_eval_matrix (Qwen3-0.6B, 4x5, 20 cells)": "matrix_weka_4x5_report.json",
+    "weka_eval_heldout (Qwen3-0.6B, 4x3, zero retrain)": "heldout_weka_4x3_report.json",
+    "weka_v3_long_decode (192-tok OOD, 4x3, zero retrain)": "v3_long_decode_4x3_report.json",
+    "weka_v3_compaction_branch (20.8% rollback, 4x3, zero retrain)": "v3_compaction_branch_4x3_report.json",
+    "Qwen3-1.7B Second Model (weka_eval_matrix, 4x3)": "v3_qwen3_1_7b_matrix_4x3_report.json",
+    "Default Overlap + CUDA Graph (weka_eval_heldout, 4x3)": "v3_default_overlap_cg_4x3_report.json",
+}
+
+SPECIAL_VIEWS = [
+    "Cross-Config Robustness (LPM / Priority / page=1)",
+    "5-Level Mattson / SHARDS MRC Mechanism Ablation",
+]
 
 MODELSCOPE_SPLITS = {
     "Bundled Sample: weka_mini.jsonl.gz (Local)": ("local", "weka_mini.jsonl.gz"),
@@ -51,6 +66,14 @@ MODELSCOPE_SPLITS = {
     "ModelScope Hub: weka_eval_matrix.jsonl.gz (31 sessions, 163 turns)": (
         "ms",
         "splits/weka_eval_matrix.jsonl.gz",
+    ),
+    "ModelScope Hub: weka_v3_long_decode.jsonl.gz (29 sessions, 94 turns, 192 tok)": (
+        "ms",
+        "splits/weka_v3_long_decode.jsonl.gz",
+    ),
+    "ModelScope Hub: weka_v3_compaction_branch.jsonl.gz (15 sessions, 92 turns)": (
+        "ms",
+        "splits/weka_v3_compaction_branch.jsonl.gz",
     ),
     "ModelScope Hub: weka_calib_train.jsonl.gz (45 sessions, 126 turns)": (
         "ms",
@@ -168,34 +191,47 @@ def _base_layout(
 def _kpi_html() -> str:
     mat = _load_json("matrix_weka_4x5_report.json")
     held = _load_json("heldout_weka_4x3_report.json")
+    ld = _load_json("v3_long_decode_4x3_report.json")
+    cb = _load_json("v3_compaction_branch_4x3_report.json")
+    q17 = _load_json("v3_qwen3_1_7b_matrix_4x3_report.json")
     cross = _load_json("cross_config_verification.json")
     scale = _load_json("scale_256k_cpu.json")
 
     mat_mae = f"{mat['matrix']['mae_pp']:.3f} pp" if mat else "N/A"
     mat_max = f"MaxAE {mat['matrix']['max_abs_error_pp']:.3f} pp (20 cells)" if mat else ""
-    held_mae = f"{held['matrix']['mae_pp']:.3f} pp" if held else "N/A"
-    held_max = f"MaxAE {held['matrix']['max_abs_error_pp']:.3f} pp (12 unseen)" if held else ""
-    if cross:
+
+    std_cells = []
+    for rep in (mat, held, ld, cb):
+        if rep and rep.get("matrix"):
+            std_cells.extend(rep["matrix"]["cells"])
+    if len(std_cells) >= 56:
+        multi_label = "56-Cell Multi-Regime MAE"
+        multi_val = f"{sum(c['abs_error_pp'] for c in std_cells) / len(std_cells):.3f} pp"
+        multi_sub = "4 disjoint Weka regimes, zero retrain"
+    else:
+        multi_label = "Held-out 4x3 MAE (Zero Retrain)"
+        multi_val = f"{held['matrix']['mae_pp']:.3f} pp" if held else "N/A"
+        multi_sub = f"MaxAE {held['matrix']['max_abs_error_pp']:.3f} pp (12 unseen)" if held else ""
+
+    if q17 and cross:
+        third_label = "Qwen3-1.7B & Cross-Config"
+        third_val = f"{q17['matrix']['mae_pp']:.3f} / {cross['mae_pp']:.3f} pp"
+        third_sub = "3x params (12c) & LPM/Prio/page=1 PASS"
+    elif cross:
         third_label = "Cross-Config Robustness"
         third_val = f"{cross['mae_pp']:.3f} pp"
         third_sub = f"MaxAE {cross['max_error_pp']:.3f} pp ({cross['num_scenarios']} configs)"
-    elif mat and mat.get("repeat_stats"):
-        rstats = mat["repeat_stats"]
-        stds = [float(v["std_pp"]) for v in rstats.values()]
-        zero_cnt = sum(1 for s in stds if s == 0.0)
-        third_label = "3x Repeat Determinism"
-        third_val = f"{min(stds):.3f}–{max(stds):.3f} pp"
-        third_sub = f"{zero_cnt}/{len(stds)} cells at 0.000 pp std"
     else:
         third_label = "3x Repeat Determinism"
         third_val = "N/A"
         third_sub = "Repeat stats unavailable"
+
     if scale and scale.get("runs"):
         top_run = max(scale["runs"], key=lambda r: r["max_total_tokens"])
         scale_val = f"{top_run['max_total_tokens'] // 1024:,}K slots"
         scale_sub = (
-            f"Pure CPU {top_run['wall_time_s']:.1f}s | "
-            f"{top_run['peak_worker_rss_mib'] / 1024:.2f} GiB RSS"
+            f"CPU {top_run['wall_time_s']:.1f}s | "
+            f"{top_run['peak_worker_rss_mib'] / 1024:.2f} GiB RSS | 393 traces"
         )
     else:
         scale_val = "N/A"
@@ -205,8 +241,8 @@ def _kpi_html() -> str:
         "<div class='kv-kpi-strip'>"
         f"<div class='kv-kpi'><div class='kv-kpi-label'>Primary 4x5 Matrix MAE</div>"
         f"<div class='kv-kpi-val'>{mat_mae}</div><div class='kv-kpi-sub'>{mat_max}</div></div>"
-        f"<div class='kv-kpi'><div class='kv-kpi-label'>Held-out 4x3 MAE (Zero Retrain)</div>"
-        f"<div class='kv-kpi-val'>{held_mae}</div><div class='kv-kpi-sub'>{held_max}</div></div>"
+        f"<div class='kv-kpi'><div class='kv-kpi-label'>{multi_label}</div>"
+        f"<div class='kv-kpi-val'>{multi_val}</div><div class='kv-kpi-sub'>{multi_sub}</div></div>"
         f"<div class='kv-kpi'><div class='kv-kpi-label'>{third_label}</div>"
         f"<div class='kv-kpi-val'>{third_val}</div><div class='kv-kpi-sub'>{third_sub}</div></div>"
         f"<div class='kv-kpi'><div class='kv-kpi-label'>256K Pure-CPU Scaling</div>"
@@ -293,11 +329,95 @@ def _render_matrix_view(dataset_choice: str):
         ]
         return fig_curve, fig_err, fig_ab, table
 
-    fname = (
-        "matrix_weka_4x5_report.json"
-        if dataset_choice.startswith("weka_eval_matrix")
-        else "heldout_weka_4x3_report.json"
-    )
+    if dataset_choice == "5-Level Mattson / SHARDS MRC Mechanism Ablation":
+        mrc = _load_json("mrc_mechanism_ablation.json")
+        if not mrc:
+            empty = go.Figure()
+            empty.update_layout(**_base_layout("MRC ablation report not available"))
+            return empty, empty, empty, []
+        splits = mrc["splits"]
+        s0 = splits[0]
+        levels = [
+            ("L1: Exact Mattson MRC", "level1_exact_mattson_arrival"),
+            ("L2: SHARDS (R=0.10)", "level2_shards_arrival"),
+            ("L3: Oracle-Order Serial", "level3_real_order_serial_lru"),
+            ("L4: HiSim Linear", "level4_closed_loop_hisim_linear"),
+            ("L5: HiSim Calibrated ML", "level5_closed_loop_hisim_calibrated"),
+        ]
+        fig_curve = go.Figure()
+        for sp in splits:
+            fig_curve.add_trace(
+                go.Bar(
+                    name=sp["split"],
+                    x=[lbl for lbl, _ in levels],
+                    y=[sp["summary"][key]["mae_pp"] for _, key in levels],
+                    text=[f"{sp['summary'][key]['mae_pp']:.2f} pp" for _, key in levels],
+                    textposition="outside",
+                )
+            )
+        fig_curve.update_layout(
+            **_base_layout("Five-Level Controlled LRU Decomposition (MAE vs Live SGLang)"),
+            barmode="group",
+            yaxis_title="MAE (pp)",
+        )
+        caps = [r["max_total_tokens"] // 1024 for r in s0["rows"]]
+        fig_heat = go.Figure()
+        for label, field, col, dash in [
+            ("Live SGLang LRU", "server_lru_pct", "#0F172A", "solid"),
+            ("L5: Calibrated HiSim", "level5_hisim_calibrated_pct", "#0D9488", "dash"),
+            ("L3: Oracle-Order Serial", "level3_ordered_serial_lru_pct", "#D97706", "dot"),
+            ("L1: Exact Mattson MRC", "level1_exact_mattson_arrival_pct", "#94A3B8", "dashdot"),
+        ]:
+            fig_heat.add_trace(
+                go.Scatter(
+                    x=caps,
+                    y=[r[field] for r in s0["rows"]],
+                    mode="lines+markers",
+                    name=label,
+                    line={"color": col, "width": 2.3, "dash": dash},
+                )
+            )
+        fig_heat.update_layout(
+            **_base_layout("LRU Hit Rate Curves on weka_eval_matrix (Live vs MRC vs HiSim)"),
+            xaxis_title="KV Capacity (K tokens)",
+            yaxis_title="Hit Rate (%)",
+        )
+        fig_ab = go.Figure(
+            go.Bar(
+                x=[sp["split"] for sp in splits],
+                y=[sp["summary"]["level2_shards_sampling_gap"]["mae_pp"] for sp in splits],
+                marker_color="#0284C7",
+                text=[
+                    f"{sp['summary']['level2_shards_sampling_gap']['mae_pp']:.3f} pp"
+                    for sp in splits
+                ],
+                textposition="outside",
+            )
+        )
+        fig_ab.add_hline(y=1.0, line_dash="dot", line_color="#0D9488", annotation_text="FAST '15 1.0 pp ref")
+        fig_ab.update_layout(
+            **_base_layout("SHARDS Spatial Sampling Gap vs Exact Mattson MRC (R=0.10)", height=310),
+            yaxis_title="Sampling Gap MAE (pp)",
+        )
+        table = []
+        for sp in splits:
+            for lbl, key in levels:
+                sm = sp["summary"][key]
+                table.append(
+                    [
+                        lbl,
+                        sp["split"],
+                        "-",
+                        "-",
+                        "-",
+                        f"{sm['mae_pp']:.4f} pp",
+                        f"MaxAE {sm['max_ae_pp']:.4f} pp",
+                        "PASS" if sm["mae_pp"] <= 2.0 and sm["max_ae_pp"] <= 5.0 else "FAIL",
+                    ]
+                )
+        return fig_curve, fig_heat, fig_ab, table
+
+    fname = MATRIX_REPORTS.get(dataset_choice, "matrix_weka_4x5_report.json")
     report = _load_json(fname)
     if not report:
         empty = go.Figure()
@@ -450,11 +570,7 @@ def _render_matrix_view(dataset_choice: str):
 
 
 def _render_planner(dataset_choice: str, target_hit_pct: float, model_preset: str):
-    fname = (
-        "matrix_weka_4x5_report.json"
-        if dataset_choice.startswith("weka_eval_matrix")
-        else "heldout_weka_4x3_report.json"
-    )
+    fname = MATRIX_REPORTS.get(dataset_choice, "matrix_weka_4x5_report.json")
     report = _load_json(fname)
     if not report:
         return "Report unavailable.", go.Figure()
@@ -560,11 +676,7 @@ def _render_planner(dataset_choice: str, target_hit_pct: float, model_preset: st
 
 
 def _divergence_cells(dataset_choice: str) -> list[str]:
-    fname = (
-        "matrix_weka_4x5_report.json"
-        if dataset_choice.startswith("weka_eval_matrix")
-        else "heldout_weka_4x3_report.json"
-    )
+    fname = MATRIX_REPORTS.get(dataset_choice, "matrix_weka_4x5_report.json")
     report = _load_json(fname)
     if not report:
         return []
@@ -572,11 +684,7 @@ def _divergence_cells(dataset_choice: str) -> list[str]:
 
 
 def _render_divergence(dataset_choice: str, cell_key: str):
-    fname = (
-        "matrix_weka_4x5_report.json"
-        if dataset_choice.startswith("weka_eval_matrix")
-        else "heldout_weka_4x3_report.json"
-    )
+    fname = MATRIX_REPORTS.get(dataset_choice, "matrix_weka_4x5_report.json")
     report = _load_json(fname)
     if not report or cell_key not in report.get("divergences", {}):
         empty = go.Figure()
@@ -585,12 +693,22 @@ def _render_divergence(dataset_choice: str, cell_key: str):
 
     div = report["divergences"][cell_key]
     first = div.get("first_divergence")
+    dreq = div.get("request_level_abs_diff_pp")
+    cgap = div.get("cancellation_gap_pp")
+    dreq_line = (
+        f"<br/><strong>Request-Level D_req:</strong> {dreq:.4f} pp | "
+        f"<strong>Cancellation Gap:</strong> {cgap:.4f} pp | "
+        f"<strong>Divergent Turns:</strong> {div.get('divergent_turn_count')}/{div.get('total_matched_turns')}"
+        if dreq is not None and cgap is not None
+        else ""
+    )
     if first:
         header = (
             f"<div class='kv-diag-bar'>"
             f"<strong>Cell:</strong> {cell_key} | "
             f"<strong>Completion Order Flipped:</strong> {div.get('completion_order_flipped')} | "
-            f"<strong>Active Req Delta:</strong> {div.get('active_requests_delta')}<br/>"
+            f"<strong>Active Req Delta:</strong> {div.get('active_requests_delta')}"
+            f"{dreq_line}<br/>"
             f"<strong>First Divergence Turn:</strong> {first['turn_id']}<br/>"
             f"Server Cached: {first['server_cached_tokens']:,} tok | "
             f"Sim Cached: {first['sim_cached_tokens']:,} tok | "
@@ -604,7 +722,7 @@ def _render_divergence(dataset_choice: str, cell_key: str):
     else:
         header = (
             f"<div class='kv-diag-bar'><strong>Cell:</strong> {cell_key} | "
-            f"EXACT TURN-BY-TURN MATCH (Zero Divergence)</div>"
+            f"EXACT TURN-BY-TURN MATCH (Zero Divergence){dreq_line}</div>"
         )
 
     top = div.get("top_errors", [])[:10]
@@ -862,19 +980,17 @@ def _analyze_trace(split_choice: str, uploaded_file: str | None, capacity: int, 
 
 
 def build_demo() -> gr.Blocks:
-    init_curve, init_heat, init_ab, init_table = _render_matrix_view(
-        "weka_eval_matrix (4x5, 20 cells)"
-    )
+    matrix_choices = list(MATRIX_REPORTS.keys())
+    default_choice = matrix_choices[0]
+    init_curve, init_heat, init_ab, init_table = _render_matrix_view(default_choice)
     init_plan_html, init_plan_fig = _render_planner(
-        "weka_eval_matrix (4x5, 20 cells)",
+        default_choice,
         50.0,
         "Qwen3-32B (BF16 GQA, 256 KiB/tok)",
     )
-    init_cells = _divergence_cells("weka_eval_matrix (4x5, 20 cells)")
+    init_cells = _divergence_cells(default_choice)
     init_cell = init_cells[0] if init_cells else ""
-    init_div_html, init_div_fig = _render_divergence(
-        "weka_eval_matrix (4x5, 20 cells)", init_cell
-    )
+    init_div_html, init_div_fig = _render_divergence(default_choice, init_cell)
     init_trace_html, init_hist, init_traj = _analyze_trace(
         "Bundled Sample: weka_mini.jsonl.gz (Local)", None, 32768, 16
     )
@@ -896,14 +1012,10 @@ def build_demo() -> gr.Blocks:
 
         with gr.Tabs():
             with gr.Tab("Calibration Matrix & Ablations"):
-                ds_selector = gr.Radio(
-                    choices=[
-                        "weka_eval_matrix (4x5, 20 cells)",
-                        "weka_eval_heldout (4x3, 12 unseen cells)",
-                        "Cross-Config Robustness (LPM / Priority / page=1)",
-                    ],
-                    value="weka_eval_matrix (4x5, 20 cells)",
-                    label="Verified RTX 4090 Ground Truth Split",
+                ds_selector = gr.Dropdown(
+                    choices=matrix_choices + SPECIAL_VIEWS,
+                    value=default_choice,
+                    label="Verified RTX 4090 Ground Truth Suite (100 Live Cells)",
                 )
                 with gr.Row():
                     curve_plot = gr.Plot(value=init_curve, show_label=False)
@@ -931,13 +1043,10 @@ def build_demo() -> gr.Blocks:
 
             with gr.Tab("KV Capacity & Policy Planner"):
                 with gr.Row():
-                    plan_ds = gr.Radio(
-                        choices=[
-                            "weka_eval_matrix (4x5, 20 cells)",
-                            "weka_eval_heldout (4x3, 12 unseen cells)",
-                        ],
-                        value="weka_eval_matrix (4x5, 20 cells)",
-                        label="Workload Split",
+                    plan_ds = gr.Dropdown(
+                        choices=matrix_choices,
+                        value=default_choice,
+                        label="Workload Suite",
                     )
                     target_slider = gr.Slider(
                         minimum=25.0,
@@ -962,13 +1071,10 @@ def build_demo() -> gr.Blocks:
 
             with gr.Tab("First-Divergence Diagnostics"):
                 with gr.Row():
-                    div_ds = gr.Radio(
-                        choices=[
-                            "weka_eval_matrix (4x5, 20 cells)",
-                            "weka_eval_heldout (4x3, 12 unseen cells)",
-                        ],
-                        value="weka_eval_matrix (4x5, 20 cells)",
-                        label="Split",
+                    div_ds = gr.Dropdown(
+                        choices=matrix_choices,
+                        value=default_choice,
+                        label="Suite",
                     )
                     div_cell = gr.Dropdown(
                         choices=init_cells,

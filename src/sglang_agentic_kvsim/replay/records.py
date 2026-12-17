@@ -21,6 +21,11 @@ class EffectiveServerConfig(BaseModel):
     enable_session_radix_cache: bool = False
     max_running_requests: int | None = None
     schedule_conservativeness: float = 1.0
+    attention_backend: str | None = None
+    disable_cuda_graph: bool | None = None
+    disable_decode_cuda_graph: bool | None = None
+    disable_prefill_cuda_graph: bool | None = None
+    enable_mixed_chunk: bool | None = None
 
 
 class PrometheusSnapshot(BaseModel):
@@ -46,6 +51,7 @@ class RequestExecutionRecord(BaseModel):
     turn_index: int
     role: str = "main"
     priority: int = 0
+    logical_ready_time_s: float | None = None
     submit_time_s: float
     queue_end_time_s: float | None = None
     first_token_time_s: float | None = None
@@ -60,6 +66,7 @@ class RequestExecutionRecord(BaseModel):
     first_chunk_cached_tokens: int | None = None
     input_sha256: str
     output_sha256: str | None = None
+    output_token_ids: list[int] | None = None
     prefix_lcp_with_prev_turn: int | None = None
     retracted: bool = False
     success: bool = True

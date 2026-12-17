@@ -8,6 +8,13 @@ from .metrics import (
     evaluate_matrix,
     summarize_repeat_runs,
 )
+from .mrc import (
+    MrcCapacityPoint,
+    ShardsMrcResult,
+    compute_exact_lru_mrc,
+    compute_shards_mrc,
+    run_ordered_serial_lru_baseline,
+)
 from .planner import (
     CapacityPlanReport,
     CapacityRecommendation,
@@ -23,14 +30,19 @@ __all__ = [
     "DivergenceReport",
     "MatrixCellResult",
     "MatrixEvaluationReport",
+    "MrcCapacityPoint",
     "PolicyRankingAlignment",
+    "ShardsMrcResult",
     "build_capacity_plan",
     "compare_runs",
+    "compute_exact_lru_mrc",
+    "compute_shards_mrc",
     "compute_token_weighted_hit_rate",
     "evaluate_matrix",
     "locate_first_divergence",
     "render_markdown_report",
     "run_naive_serial_lru_baseline",
+    "run_ordered_serial_lru_baseline",
     "summarize_repeat_runs",
     "write_report_bundle",
 ]

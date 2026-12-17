@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from sglang_agentic_kvsim.trace.loader import (
+    build_exact_output_dataset,
     build_synthetic_reconciliation_dataset,
     export_sglang_agentic_trace_json,
     load_dataset,
@@ -38,6 +39,7 @@ __all__ = [
     "SessionRole",
     "TraceMetadata",
     "WekaConversionOptions",
+    "build_exact_output_dataset",
     "build_synthetic_reconciliation_dataset",
     "compute_dataset_statistics",
     "convert_weka_jsonl",

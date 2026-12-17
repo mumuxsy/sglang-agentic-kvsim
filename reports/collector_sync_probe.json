@@ -1,0 +1,65 @@
+{
+  "experiment": "collector_synchronization_and_default_mode_probe",
+  "dataset": "weka_eval_heldout",
+  "model": "Qwen3-0.6B",
+  "policy": "lru",
+  "max_total_tokens": 45056,
+  "page_size": 16,
+  "chunked_prefill_size": 2048,
+  "gpu": "NVIDIA GeForce RTX 4090 Laptop GPU",
+  "modes": {
+    "A_normal_off": {
+      "hit_pct": 44.4097,
+      "duration_s": 68.676,
+      "main0_fin": 1.652,
+      "e465_fin": 4.171,
+      "overlap_off": true,
+      "decode_cg_off": true,
+      "prefill_cg_off": true,
+      "attn": "triton"
+    },
+    "B_collector_idle": {
+      "hit_pct": 44.4097,
+      "duration_s": 73.23,
+      "main0_fin": 1.665,
+      "e465_fin": 4.83,
+      "overlap_off": true,
+      "decode_cg_off": true,
+      "prefill_cg_off": true,
+      "attn": "triton"
+    },
+    "C_collector_active": {
+      "hit_pct": 43.9448,
+      "duration_s": 74.911,
+      "main0_fin": 2.116,
+      "e465_fin": 5.376,
+      "overlap_off": true,
+      "decode_cg_off": true,
+      "prefill_cg_off": true,
+      "attn": "triton"
+    },
+    "D_default_overlap_cg": {
+      "hit_pct": 48.0639,
+      "duration_s": 64.582,
+      "main0_fin": 0.101,
+      "e465_fin": 5.109,
+      "overlap_off": false,
+      "decode_cg_off": false,
+      "prefill_cg_off": false,
+      "attn": "triton"
+    }
+  },
+  "calibrated_hisim_eager_off": {
+    "hit_pct": 43.7123,
+    "duration_s": 75.756,
+    "main0_fin": 2.117,
+    "e465_fin": 5.416,
+    "overlap_off": true
+  },
+  "findings": {
+    "collector_active_vs_normal_main0_inflation_pct": 28.09,
+    "sim_vs_collector_active_main0_diff_ms": 1.0,
+    "default_overlap_cg_vs_eager_off_hit_shift_pp": 3.6542,
+    "default_overlap_cg_preemption_mechanism": "With decode/prefill CUDA graphs and overlap scheduling enabled, main0 (960 prompt / 23 output tokens) completes at 0.101s before e465 (17,472 prompt tokens) arrives at 0.150s. Without CUDA graphs, main0 is preempted by e465 chunked prefills and completes at 1.652s (2.116s under active collector double-sync). Crossing the 0.150s preemption boundary spawns main0 child subagents 1.55s earlier and shifts the closed-loop eviction schedule by +3.6542 pp."
+  }
+}

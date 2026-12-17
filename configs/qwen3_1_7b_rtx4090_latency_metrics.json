@@ -1,0 +1,87 @@
+{
+  "environment": {
+    "model_name": "Qwen3-1.7B",
+    "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+    "sglang_version": "1.0.0",
+    "attention_backend": "triton",
+    "disable_overlap_schedule": true,
+    "disable_decode_cuda_graph": true,
+    "disable_prefill_cuda_graph": true,
+    "page_size": 16,
+    "chunked_prefill_size": 2048,
+    "capacities": [
+      32768,
+      65536
+    ],
+    "dataset": "weka_calib_train.jsonl.gz"
+  },
+  "total_raw_steps": 4492,
+  "cold_start_jit_steps_excluded": 0,
+  "outlier_rule": "actual_ms > 4.0 * initial_ridge_pred_ms",
+  "total_steady_state_steps": 4492,
+  "capacities": [
+    32768,
+    65536
+  ],
+  "dataset": "weka_calib_train.jsonl.gz",
+  "modes": {
+    "extend": {
+      "unique_compositions": 247,
+      "intercept_ms": 3.790614857808748,
+      "overhead_ms": 2.175995003199205,
+      "residual_trees_count": 50,
+      "weights": [
+        1.8928656441759026,
+        0.04502179691285197,
+        0.0,
+        0.0020183929498115236,
+        8.64398181858032e-06
+      ]
+    },
+    "decode": {
+      "unique_compositions": 2690,
+      "intercept_ms": 13.780866434151893,
+      "overhead_ms": 0.4617274826159701,
+      "residual_trees_count": 50,
+      "weights": [
+        0.32353361570603,
+        0.32353361570603,
+        1.8772409161494622e-05,
+        0.0,
+        1.8771977095133394e-05
+      ]
+    }
+  },
+  "validation_80_20_in_calib": {
+    "extend": {
+      "val_steps": 191,
+      "mean_actual_ms": 315.78491952212977,
+      "mae_ms": 2.995654146114127,
+      "rmse_ms": 6.574063371874723,
+      "mape_pct": 1.3990585978274623
+    },
+    "decode": {
+      "val_steps": 708,
+      "mean_actual_ms": 16.65505730307932,
+      "mae_ms": 0.3049704592943342,
+      "rmse_ms": 0.44682018508125354,
+      "mape_pct": 1.8253236076429864
+    }
+  },
+  "validation_run_holdout": {
+    "extend": {
+      "val_steps": 432,
+      "mean_actual_ms": 302.6360643522855,
+      "mae_ms": 2.8026709290891954,
+      "rmse_ms": 6.0753041258286595,
+      "mape_pct": 1.3535298910383975
+    },
+    "decode": {
+      "val_steps": 1396,
+      "mean_actual_ms": 17.774823965946076,
+      "mae_ms": 1.6175682018783568,
+      "rmse_ms": 2.657061754461109,
+      "mape_pct": 7.6189191915355
+    }
+  }
+}

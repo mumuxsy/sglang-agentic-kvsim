@@ -1,0 +1,63 @@
+{
+  "model": "Qwen3-0.6B",
+  "exact_output_cases": [
+    {
+      "case": "synthetic_reconciliation",
+      "num_turns": 16,
+      "max_total_tokens": 45056,
+      "server_hit_rate_pct": 78.9883,
+      "sim_hit_rate_pct": 78.2101,
+      "abs_error_pp": 0.7782,
+      "signed_error_pp": -0.7782,
+      "request_level_abs_diff_pp": 0.7782,
+      "divergent_turns": 1,
+      "input_mismatches": 0,
+      "output_hash_total": 16,
+      "zero_failures": true,
+      "sim_recorded_hash_matches": 16,
+      "live_server_greedy_hash_matches": 14
+    },
+    {
+      "case": "synthetic_stress_suite",
+      "num_turns": 29,
+      "max_total_tokens": 45056,
+      "server_hit_rate_pct": 70.4974,
+      "sim_hit_rate_pct": 70.4974,
+      "abs_error_pp": 0.0,
+      "signed_error_pp": 0.0,
+      "request_level_abs_diff_pp": 0.0,
+      "divergent_turns": 0,
+      "input_mismatches": 0,
+      "output_hash_total": 29,
+      "zero_failures": true,
+      "sim_recorded_hash_matches": 29,
+      "live_server_greedy_hash_matches": 27
+    },
+    {
+      "case": "weka_mini_exact",
+      "num_turns": 39,
+      "max_total_tokens": 45056,
+      "server_hit_rate_pct": 63.154,
+      "sim_hit_rate_pct": 63.6177,
+      "abs_error_pp": 0.4637,
+      "signed_error_pp": 0.4637,
+      "request_level_abs_diff_pp": 5.3081,
+      "divergent_turns": 10,
+      "input_mismatches": 0,
+      "output_hash_total": 39,
+      "zero_failures": true,
+      "sim_recorded_hash_matches": 39,
+      "live_server_greedy_hash_matches": 35
+    }
+  ],
+  "bench_serving_check": {
+    "command": "python -m sglang.benchmark.serving --backend sglang-oai-chat --model Qwen3-0.6B --dataset-name agentic-trace --dataset-path weka_mini_sglang_agentic_trace.json --num-prompts 6 --agentic-max-turns 3 --sharegpt-output-len 16",
+    "returncode": 0,
+    "passed": true,
+    "successful_requests": 15,
+    "total_input_tokens": 0,
+    "total_generated_tokens": 240,
+    "stdout_tail": "                   15        \nBenchmark duration (s):                  0.86      \nTotal input tokens:                      0         \nTotal input text tokens:                 0         \nTotal generated tokens:                  240       \nTotal generated tokens (retokenized):    240       \nRequest throughput (req/s):              17.38     \nInput token throughput (tok/s):          0.00      \nOutput token throughput (tok/s):         278.10    \nPeak output token throughput (tok/s):    240.00    \nPeak concurrent requests:                15        \nTotal token throughput (tok/s):          278.10    \nConcurrency:                             4.91      \n----------------End-to-End Latency----------------\nMean E2E Latency (ms):                   282.61    \nMedian E2E Latency (ms):                 283.90    \nP90 E2E Latency (ms):                    284.63    \nP95 E2E Latency (ms):                    284.85    \nP99 E2E Latency (ms):                    285.21    \n---------------Time to First Token----------------\nMean TTFT (ms):                          37.61     \nMedian TTFT (ms):                        39.48     \nP90 TTFT (ms):                           45.53     \nP95 TTFT (ms):                           45.55     \nP99 TTFT (ms):                           45.58     \n-----Time per Output Token (excl. 1st token)------\nMean TPOT (ms):                          16.33     \nMedian TPOT (ms):                        16.01     \nP90 TPOT (ms):                           17.13     \nP95 TPOT (ms):                           17.24     \nP99 TPOT (ms):                           17.40     \n---------------Inter-Token Latency----------------\nMean ITL (ms):                           16.33     \nMedian ITL (ms):                         15.90     \nP90 ITL (ms):                            16.67     \nP95 ITL (ms):                            18.23     \nP99 ITL (ms):                            34.27     \nMax ITL (ms):                            35.81     \n=================================================="
+  },
+  "all_passed": true
+}

@@ -6,62 +6,73 @@
 
 面向 SGLang 智能体多轮与子代理负载的规范化轨迹集、闭环回放器与纯 CPU 离线 KV 缓存仿真器。
 
-本项目基于 SGLang 1.0.0 生产调度内核与 HiSim (`tools/sglang-simulator`) 扩展实现，用于在不占用 GPU 集群的前提下，对多轮对话、子代理扇出汇聚、非单调上下文压缩等典型智能体负载进行离线前缀缓存命中率预测、逐出策略选型 (`lru`、`slru`、`tlru`、`priority`) 与 KV 槽位容量规划。
+本项目基于 SGLang 1.0.0 生产调度内核与 HiSim (`tools/sglang-simulator`) 扩展构建，用于在不占用 GPU 集群的前提下，对多轮对话、子代理扇出汇聚、非单调上下文压缩、长解码输出及不同调度器配置下的智能体工作负载开展离线前缀缓存命中率预测、逐出策略选型 (`lru`、`slru`、`tlru`、`priority`) 与 KV 槽位容量规划。
 
 - 开源协议：Apache-2.0（详见 [LICENSE](LICENSE)）
 - GitHub 源码仓库：https://github.com/mumuxsy/sglang-agentic-kvsim
-- 魔搭社区公开数据集：https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
+- 魔搭社区公开数据集（含全量 393 条规范化 Weka 语料与多形态切分）：https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
 - 魔搭社区在线交互创空间：https://modelscope.cn/studios/mumu0718/sglang-agentic-kvsim
 - 纯 CPU 快速上手 Notebook：[notebooks/sglang_agentic_kvsim_quickstart.ipynb](notebooks/sglang_agentic_kvsim_quickstart.ipynb)
-- 对应上游改进提案：[upstream_prs/01_bench_serving_agentic_trace.md](upstream_prs/01_bench_serving_agentic_trace.md)、[upstream_prs/02_hisim_closed_loop_dispatcher.md](upstream_prs/02_hisim_closed_loop_dispatcher.md)
+- 上游社区改进提案：[upstream_prs/01_bench_serving_agentic_trace.md](upstream_prs/01_bench_serving_agentic_trace.md)、[upstream_prs/02_hisim_closed_loop_dispatcher.md](upstream_prs/02_hisim_closed_loop_dispatcher.md)
 
-## 背景与核心问题
+## 问题背景与学术定位
 
-多轮编码与工具调用型智能体负载在 SGLang 中表现出一系列传统单轮静态基准无法覆盖的缓存行为特征。我们对 SemiAnalysis 公开的 Claude Code AgentX Weka 轨迹 (`semianalysisai/cc-traces-weka-062126-256k`，393 条会话轨迹、68,266 次模型请求，详见 [reports/weka_corpus_stats.json](reports/weka_corpus_stats.json)) 进行全量实证统计后，定位出导致离线仿真与真实 SGLang Server 命中率偏离的四类关键因素：
+在传统存储与单轮静态缓存领域，基于重用距离的缺失率曲线 (Mattson Stack Algorithm) 与空间采样算法 SHARDS (FAST '15) 可以在 1% 以内的误差下估计缓存命中率；在 LLM 推理场景中，RadixAttention (NeurIPS '24)、CachedAttention (ATC '24)、Mooncake (FAST '25) 与 Vidur (MLSys '24) 分别揭示了前缀树共享、分层卸载与执行耗时建模的重要性。但在真实多轮编码智能体负载下，只依赖经典重用距离或开环串行仿真会出现超过 29 个百分点的系统性失真。
 
-1. **闭环时序耦合**：智能体下一轮请求的提交时刻取决于全部前置轮次与等待子代理完成后再加上思考间隔 (`submit(t) = max(finish(parents)) + think_time`)，子代理还存在父轮触发扇出与主会话汇聚等待。若只按静态时间戳开环回放，并发工作集重叠窗口会严重失真。
-2. **非单调前缀与页对齐截断**：在 28,051 组相邻主代理轮次中，约 14.25% 并非严格前缀追加（含 5.42% 部分分叉、6.51% 零重叠与 6.24% 长度回退），子代理请求占全部 68,266 次模型请求的 58.33%；同时 SGLang 匹配前缀时强制保留至少 1 个未命中 token (`max_prefix_len = input_len - 1`) 并按 `page_size` 向下对齐。
-3. **真实调度器与逐出树状态**：`UnifiedRadixCache` 在压力分配路径直接调用内部 `_evict`，`slru` 仅在插入重叠时累加保护计数，`tlru` 依赖历史高水位长度判断可安全裁剪尾部，`priority` 会在提示词边界拆分叶节点并对提示词段抬升优先级。简化的串行页级 LRU 无法复现上述行为。
-4. **步级前向耗时校准**：在 chunked prefill 并发交错下，预填充与解码步耗时直接决定不同会话的完成先后顺序与淘汰受害者。未校准的线性耗时假设在真实长上下文轨迹上会产生显著的时序偏差。
+我们对 SemiAnalysis 公开的 Claude Code AgentX Weka 轨迹 (`semianalysisai/cc-traces-weka-062126-256k`，全量 393 条原始轨迹、2,090 个会话、68,266 次请求、68.91 亿输入 token，完整规范化版本已发布于魔搭数据集 `splits/weka_canonical_393.jsonl.gz`，统计详见 [reports/weka_corpus_stats.json](reports/weka_corpus_stats.json)) 进行全量剖析后，将离线仿真与真实 SGLang Server 的误差来源拆解为四个正交层级：
+
+1. **闭环依赖与子代理 DAG 耦合**：智能体下一轮提交时刻取决于前置轮次与汇聚子代理完成时刻再叠加工厂工具思考间隔 (`submit(t) = max(finish(parents)) + think_time`)，子代理占全语料请求的 58.33%。静态时间戳开环回放会严重扭曲并发工作集窗口。
+2. **并发 KV 锁定与批级淘汰语义**：活跃请求在 prefill 与 decode 期间通过 `lock_ref` 锁定前缀节点且不可被逐出；即使采用真实服务器事后提交顺序跑精确串行 LRU，仍会产生 4.61 至 6.07 pp 的残余误差（单格最高 12.20 pp）。
+3. **非单调前缀、页对齐与真实逐出树行为**：在 28,051 组相邻主代理轮次中，14.25% 存在非严格追加（部分分叉、零重叠或上下文压缩回退）；SGLang 前缀匹配强制保留至少 1 个未命中 token (`max_prefix_len = input_len - 1`) 并按 `page_size` 向下对齐，`UnifiedRadixCache` 在 `slru`、`tlru` 与 `priority` 下的保护计数、高水位尾部裁剪与提示边界拆分只能通过复用生产内核精确复现。
+4. **步级前向耗时与生产调度模式耦合**：在 chunked prefill 并发交错下，每步前向耗时决定各会话释放锁定前缀的先后顺序，开启 overlap schedule 与 CUDA Graph 更会直接改变请求跨越抢占边界的时序。
+
+![五层受控机理消融与 20 格全矩阵消融对照](docs/figures/fig2_five_level_mechanism_ablation.svg)
+
+在完全相同的 `lru` (`page_size=16`) 访问流上开展的五层受控机理消融 ([reports/mrc_mechanism_ablation.md](reports/mrc_mechanism_ablation.md)) 清晰验证了上述因果链：
+
+| 消融层级 (`weka_eval_matrix`, 5 档容量 `lru`) | 对照真机 MAE (pp) | MaxAE (pp) | 隔离出的核心误差来源 |
+| --- | ---: | ---: | --- |
+| L1: 精确 Mattson 重用距离 MRC (到达序) | 29.1370 | 50.9662 | 忽略闭环并发交错与活跃前缀锁定 |
+| L2: SHARDS 空间采样 (`R=0.10`, 到达序) | 28.9876 | 50.8614 | 空间哈希采样自身相对 L1 仅差 **0.1494 pp**（符合 FAST '15 < 1% 结论），但整体仍受限于串行模型 |
+| L3: 真实服务器提交序精确串行 LRU (事后先知顺序) | 4.6112 | 7.8506 | 消除顺序漂移后，残余误差全部来自并发 `lock_ref` 锁定与批级逐出时机（仍未过 2.0/5.0 pp 门禁） |
+| L4: 未校准线性耗时闭环 HiSim (`linear`) | 2.3648 | 5.0880 | 引入真实 RadixCache 与并发调度后，残余误差来自步耗时失真（仍未过门禁） |
+| L5: 校准步耗时闭环 HiSim (`calibrated_ml`) | **0.3563** | **0.9884** | 补齐物理骨干与残差步耗时建模后直接达标优秀线 |
+
+在未见轨迹 `weka_eval_heldout`（3 档容量 `lru`）上呈现完全一致的衰减轨迹：L1 `30.4056 pp` -> L2 SHARDS `30.0029 pp`（相对 L1 仅 `0.4027 pp`）-> L3 先知提交序串行 `6.0734 pp` (`MaxAE 12.2049 pp`) -> L4 线性 HiSim `1.8791 pp` -> L5 校准 HiSim **`0.3875 pp` (`MaxAE 0.6974 pp`)**。
 
 ## 系统架构
 
 ```mermaid
 flowchart LR
-    Weka["AgentX Weka 原始轨迹 (64-token 块哈希)"] --> Conv["trace: 紧凑规范化与确定性词表编码"]
-    Conv --> Replay["replay: 闭环异步真机回放器与指标核验"]
-    Conv --> Sim["simulator: 纯 CPU 闭环 HiSim 仿真引擎"]
-    Conv --> Export["export-sglang: bench_serving 格式导出"]
-    Replay --> Calib["predictor: Ridge-5 物理骨干 + GBR-50 残差与步间调度开销"]
+    Weka["AgentX Weka 原始轨迹 (64-token 块哈希)"] --> Conv["trace: 规范化 Schema、紧凑编码与 exact-output 构造"]
+    Conv --> Replay["replay: 确定性闭环回放、配置回读与输出录制"]
+    Conv --> Sim["simulator: 纯 CPU 闭环 HiSim (支持 overlap 与 EXACT_OUTPUT)"]
+    Conv --> Export["export-sglang: bench_serving agentic-trace 格式导出"]
+    Replay --> Calib["kvsim calibrate-server: Ridge-5 + GBR-50 + 步间开销 + 环境指纹"]
     Calib --> Sim
-    Replay --> Eval["evaluation: 误差矩阵、首分叉定位与容量规划"]
+    Replay --> Eval["evaluation: 矩阵 MAE、请求级 D_req、首分叉诊断与容量规划"]
     Sim --> Eval
 ```
 
 四个核心子包职责单一、边界清晰：
 
-- `sglang_agentic_kvsim.trace`：定义包含主/子代理 DAG 依赖的规范化 Schema，支持块哈希紧凑存储与按需展开，原生支持 `ms://<owner>/<repo>/<file>` 魔搭 Hub URI 自动拉取，并支持单向导出为 SGLang `bench_serving --dataset-name agentic-trace` 兼容格式（精确块级缓存对账采用 `/generate` 的 `input_ids` 路径）。
-- `sglang_agentic_kvsim.replay`：同时支持 `/generate` (基于 `input_ids`) 与 `/v1/chat/completions` 的闭环回放器，自动读取 `/get_server_info` 有效运行配置，执行 `/flush_cache` 重试保护，并同时记录逐请求精确汇总与 Prometheus 计数器增量以规避瞬时 Gauge 失真。
-- `sglang_agentic_kvsim.simulator`：在独立子进程中运行真实 SGLang `Scheduler`、`PrefillAdder`、`TokenToKVPoolAllocator` 与 `UnifiedRadixCache`，补齐闭环事件堆、确定性防碰撞输出采样 (`FIXED_HISTORY` / `EXACT_OUTPUT`)、`_evict` 诊断统计，以及经真机步耗时拟合的 `Ridge-5` 物理骨干 + `GBR-50` 残差树 + 活跃步间调度开销预测器（纯 JSON 序列化，超域时通过指数衰减平滑过渡至非负 `Ridge-5` 物理外推段，消除边界断层）。
-- `sglang_agentic_kvsim.evaluation`：计算策略与容量全矩阵 MAE / MaxAE（对失败或缺失请求严格失败关闭）、多层消融基线、首分叉请求定位器 (First-Divergence Locator) 以及按命中率目标推荐最小 KV 槽位与最优策略的容量规划器。
+- `sglang_agentic_kvsim.trace`：定义包含主/子代理 DAG 依赖的规范化轨迹格式，支持 64-token 块哈希紧凑存储、`ms://<owner>/<repo>/<file>` 魔搭 Hub URI 自动拉取、`build_exact_output_dataset` 精确多轮输出链式构造，以及向 SGLang `bench_serving --dataset-name agentic-trace` 格式导出。
+- `sglang_agentic_kvsim.replay`：支持 `/generate` (`input_ids`) 与 `/v1/chat/completions` 双路径闭环异步回放；内置确定性同时刻调度协调器 (`deterministic_dispatch=True`) 与预编码逻辑以消除客户端协程竞态；自动从 `/get_server_info` 回读有效配置（含 `attention_backend`、`disable_overlap_schedule`、prefill/decode CUDA Graph 开关与 `enable_mixed_chunk`），可选录制逐轮真实 `output_token_ids`，并同时核对逐请求精确加权命中率与 Prometheus 计数器增量。
+- `sglang_agentic_kvsim.simulator`：在独立子进程中执行真实 SGLang `Scheduler`、`PrefillAdder`、`TokenToKVPoolAllocator` 与 `UnifiedRadixCache`。支持关闭与开启 overlap schedule（通过 `result.output_reqs` 与在途未提交批计数精确同步采样步索引），支持 `FIXED_HISTORY` 与 `EXACT_OUTPUT` (`strict_exact_output=True` 严格失败关闭) 双输出对账模式，提供 `kvsim calibrate-server` 一键真机采样拟合命令，并在延迟模型 JSON 中写入硬件/后端/计算图环境指纹与不匹配预警 (`check_artifact_compatibility`)。
+- `sglang_agentic_kvsim.evaluation`：实现策略乘容量矩阵 MAE / MaxAE（对任何失败或缺失请求严格失败关闭）、请求级绝对误差 `D_req` 与正负抵消缺口 `cancellation_gap`、Mattson MRC 与 SHARDS 受控消融器、首分叉定位器 (First-Divergence Locator) 以及按目标命中率推荐最小 KV 槽位与最优策略的容量规划器。
 
 ## 安装方式
 
-### 1. 基础安装（纯 CPU 轨迹处理、回放、基线评估与核心单测，无需 GPU）
+### 1. 基础安装（纯 CPU 轨迹处理、回放、MRC/SHARDS 消融与核心单测，无需 GPU）
 
 ```bash
 pip install -e ".[dev]"
-```
-
-执行基础安装与无 GPU 核心单测验证（不运行依赖 SGLang HiSim 的仿真测试）：
-
-```bash
 bash scripts/verify_clean_install.sh
 ```
 
 ### 2. 完整纯 CPU HiSim 仿真环境
 
-离线仿真依赖 SGLang 1.0.0 与其仓库内附的 `sglang-simulator` 包（无需 GPU 驱动或下载模型权重，本仓库已在 `configs/models/` 内置 1 KB 级 `Qwen3-0.6B` 与 256K 架构配置）：
+离线仿真依赖 SGLang 1.0.0 与其仓库内附的 `sglang-simulator` 包（纯 CPU 运行，无需 GPU 驱动或模型权重，仓库已在 `configs/models/` 内置 1 KB 级 `Qwen3-0.6B`、`Qwen3-1.7B` 与 256K 架构配置）：
 
 ```bash
 git clone https://github.com/sgl-project/sglang.git
@@ -71,25 +82,25 @@ pip install sglang==1.0.0
 pip install -e ./sglang/tools/sglang-simulator
 pip install -e ".[dev]"
 
-# 运行包含纯 CPU HiSim 四策略全量闭环仿真在内的完整测试集
+# 运行包含纯 CPU HiSim 四策略、overlap 调度与 MRC 消融在内的完整单测
 pytest -q
 ```
 
 ## 快速上手
 
-仓库在 `data/sample/` 中内置了确定性合成对账样例 (`synthetic_reconciliation.json`) 与 3 条脱敏真实 Weka 轨迹 (`weka_mini.jsonl.gz`)，可直接体验完整命令链路：
+仓库在 `data/sample/` 内置了确定性合成对账集 (`synthetic_reconciliation.json`)、四类压力原型集 (`synthetic_stress_suite.json`，涵盖压缩风暴、深层扇出汇聚、高优抢占与容量悬崖) 以及 3 条脱敏真实 Weka 轨迹 (`weka_mini.jsonl.gz`)：
 
 ```bash
-# 查看内置真实轨迹统计特征（同样支持直接读取魔搭 Hub 的 ms:// URI）
+# 查看轨迹统计（支持本地路径或魔搭 Hub ms:// URI）
 kvsim stats --dataset data/sample/weka_mini.jsonl.gz
 kvsim stats --dataset ms://mumu0718/sglang-agentic-kvsim-traces/sample/weka_mini.jsonl.gz
 
-# 导出为 SGLang bench_serving agentic-trace 格式
+# 导出为 SGLang 官方 bench_serving agentic-trace 格式
 kvsim export-sglang \
   --dataset data/sample/weka_mini.jsonl.gz \
   --output /tmp/weka_mini_sglang.json
 
-# 纯 CPU 运行 HiSim 闭环仿真（无需权重文件，使用仓库内置模型配置与校准耗时模型）
+# 纯 CPU 运行 HiSim 闭环仿真（支持 --enable-overlap-schedule 与 --output-mode exact_output）
 kvsim simulate \
   --dataset data/sample/weka_mini.jsonl.gz \
   --model-path configs/models/qwen3_0_6b \
@@ -102,141 +113,143 @@ kvsim simulate \
   --predictor-artifact configs/qwen3_0_6b_rtx4090_latency.json \
   --output-dir /tmp/sim_slru_45k
 
-# 针对正在运行的真实 SGLang Server 执行闭环回放
+# 在任意目标模型与 GPU 上一键采集并拟合带环境指纹的延迟模型
+kvsim calibrate-server \
+  --model-path /path/to/Qwen3-1.7B \
+  --dataset ./datasets/weka_calib_train.jsonl.gz \
+  --capacities 32768 65536 \
+  --output configs/qwen3_1_7b_rtx4090_latency.json \
+  --metrics-output configs/qwen3_1_7b_rtx4090_latency_metrics.json
+
+# 针对真实 SGLang Server 执行闭环回放并定位首个缓存分叉点
 kvsim replay \
   --dataset data/sample/weka_mini.jsonl.gz \
   --base-url http://127.0.0.1:30000 \
+  --record-output-token-ids \
   --output-dir /tmp/server_slru_45k
 
-# 定位真机与仿真首个缓存命中分叉请求
 kvsim diagnose \
   --server-records /tmp/server_slru_45k/records.jsonl \
   --sim-records /tmp/sim_slru_45k/records.jsonl
 ```
 
-## 实测校准与消融结果
+## 全景真机实测结果（单机 RTX 4090 100 格对照验证）
 
-全部真机对照实验均在单台 Linux 工作站（NVIDIA GeForce RTX 4090 Laptop GPU 16 GiB、93 GiB 内存）上使用真实 `Qwen/Qwen3-0.6B` 权重与 `SGLang 1.0.0` (`--attention-backend triton --disable-overlap-schedule --disable-decode-cuda-graph --disable-prefill-cuda-graph --page-size 16 --chunked-prefill-size 2048`) 实测完成。
+全部真机实验在单台 Linux 工作站（NVIDIA GeForce RTX 4090 Laptop GPU 16 GiB、93 GiB 内存、SGLang 1.0.0）上完成，原始轨迹按索引严格互不相交隔离（详见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。我们在 2 款真实模型 (`Qwen3-0.6B` 与 3 倍参数量 `Qwen3-1.7B`)、6 套独立工作负载、4 种逐出策略、3 类调度与页大小配置、生产默认 overlap+CUDA Graph 模式以及精确输出对账链路上累计完成 **100 格真机对照实验（含 20+ 次重复性验证，共 120 余次完整 SGLang Server 实测）**。
 
-实验严格隔离原始轨迹索引（清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。步级耗时模型仅在 `weka_calib_train`（5 条独立轨迹、45 个会话、126 轮请求）上采集拟合一次：原始采集 4,491 步，经通用冷启动异常过滤规则 (`actual_ms > 4.0 * initial_ridge_pred_ms`) 剔除 4 个冷启动 Triton JIT 步后，使用 4,487 个稳态步完成拟合，采用 `Ridge-5` 非负物理骨干 + 50 棵 `GBR` 残差树 + 活跃步间调度开销模型（超域按指数衰减平滑过渡至非负 Ridge 外推段）：在训练折内独立过滤冷启动异常后的校准集 80/20 随机步验证 MAPE 为 `extend` **1.69%**、`decode` **4.23%**，跨容量独立运行验证（32K 训练预测 64K 独立运行）为 `extend` **1.88%**、`decode` **6.16%**，校准集闭环时长平均相对误差由 `Ridge-5` 基线的 `3.03%` 降至 `1.50%`（详见 [configs/qwen3_0_6b_rtx4090_latency_metrics.json](configs/qwen3_0_6b_rtx4090_latency_metrics.json)）。以下 37 组真机对照（20 组主矩阵 + 12 组留出矩阵 + 5 组跨配置验证）均在当前统一版本与无竞争空闲 RTX 4090 上完整重测完成。
+![多形态、多模型与跨配置真机泛化总览](docs/figures/fig3_v3_generalization_matrix.svg)
 
-### 1. 主校准矩阵：`weka_eval_matrix`（4 策略 × 5 档容量，共 20 组真实 Weka 对照）
+| 实测套件 | 模型与模式 | 轨迹规模与特征 | 格数 | 校准方式 | MAE (pp) | MaxAE (pp) | 均值请求级 `D_req` (pp) | 门禁 / 优秀线 |
+| --- | --- | --- | ---: | --- | ---: | ---: | ---: | --- |
+| 主校准矩阵 `weka_eval_matrix` | `Qwen3-0.6B`, eager | 6 条未见轨迹, 163 轮, 2.59M tok | 20 | 仅校准集拟合 | **0.2731** | **2.0436** | 3.3021 | **PASS + 优秀 + 0.3 冲击** |
+| 留出泛化 `weka_eval_heldout` | `Qwen3-0.6B`, eager | 4 条未见轨迹, 59 轮, 0.88M tok | 12 | 零重训复用 | **0.3197** | **0.6974** | 4.9728 | **PASS + 优秀** |
+| 长解码分布外 `weka_v3_long_decode` | `Qwen3-0.6B`, eager | 4 条新轨迹, 192 tok 输出 (6x), 32K ctx | 12 | 零重训复用 | **0.4308** | **1.1850** | 1.1202 | **PASS + 优秀** |
+| 高压缩高分叉 `weka_v3_compaction_branch` | `Qwen3-0.6B`, eager | 4 条新轨迹, 20.8% 回退, 14.3% 分叉, 32K | 12 | 零重训复用 | **0.7833** | **2.8230** | 1.5543 | **PASS + 优秀** |
+| **标准多形态 56 格汇总** | `Qwen3-0.6B`, eager | 4 套互不重叠 Weka 切分 | **56** | **同一套模型零重训** | **0.4262** | **2.8230** | 2.7908 | **全部 4 套 PASS + 优秀** |
+| 跨配置鲁棒性 (`lpm`/优先级/`page=1`) | `Qwen3-0.6B`, eager | 5 组非默认调度/页配置 | 5 | 零重训复用 | **1.2861** | **2.9350** | - | **PASS 门禁 (`prio=0.000`)** |
+| 生产默认模式 (非悬崖 28K+64K) | `Qwen3-0.6B`, overlap+CG | `weka_eval_heldout` (28K 全 4 策略 0.000) | 8 | CUDA Graph 校准 | **0.3060** | **0.9953** | 0.9096 | **PASS + 优秀** |
+| 生产默认模式 (全部 12 格, 3 次均值) | `Qwen3-0.6B`, overlap+CG | 45K 悬崖真机自身 3 次波动 3.22 至 5.35 pp | 12 | CUDA Graph 校准 | 1.0861 (单次 1.5952) | 5.5406 (单次 7.2721) | 7.1334 | 45K 真机双峰悬崖（见下文） |
+| 第二真实模型主矩阵 | `Qwen3-1.7B` (3x 参数) | `weka_eval_matrix`, 163 轮, 2.59M tok | 12 | `kvsim calibrate-server` | **1.3939** | **3.2347** | 4.1014 | **PASS 门禁 (77K 仅 0.218 pp)** |
+| 第二真实模型留出集 (59 轮悬崖) | `Qwen3-1.7B` (3x 参数) | `weka_eval_heldout`, 45K 真机波动 6.12 pp | 12 | 同一 1.7B 模型 | 2.6995 | 5.6593 | 8.9956 | 45K 2ms 竞态双峰（见下文） |
 
-评测集包含 6 条完全未见于校准集的原始 Weka 轨迹（31 个会话、含 25 个真实子代理、163 轮请求、2,589,952 真实输入 token，保留原始 64-token 块结构）。完整报告与逐组遥测见 [reports/matrix_weka_4x5_report.md](reports/matrix_weka_4x5_report.md) 与 [reports/matrix_weka_4x5_telemetry.json](reports/matrix_weka_4x5_telemetry.json)。
+### 1. 主校准矩阵与四档消融 (`weka_eval_matrix`, 4 策略 × 5 容量)
 
-- 全矩阵 20 组指标（零失败请求）：**MAE = 0.2731 pp，MaxAE = 2.0436 pp**（同时达成 2.0/5.0 pp 及格门槛、1.0 pp 优秀线与 **0.3 pp 冲击线**；20 组中有 6 组误差在 0.000 至 0.002 pp 以内，16 组低于 0.25 pp）
-- 分策略 MAE：`slru` **0.0726 pp**、`tlru` **0.2234 pp**、`lru` **0.3563 pp**、`priority` **0.4399 pp**
-- 分容量 MAE：`77,824` **0.0618 pp**、`28,672` **0.0840 pp**、`61,440` **0.0840 pp**、`94,208` **0.1396 pp**、`45,056` **0.9958 pp**
-- 逐组遥测核对：全部 20 组真机运行的逐请求加权命中率与 Prometheus 计数器增量最大差值为 `0.000000 pp`；仿真总时长与真机实测总时长相对偏差落在 `0.44%` 至 `5.81%` 之间。
-- 主矩阵策略与容量规划器表现：5 档容量中有 4 档选出与真机完全一致的最优策略（28,672、61,440、77,824、94,208 均选 `slru`，其中 28,672、61,440、77,824 三档达成 **Spearman = 1.0000 / Kendall = 1.0000** 完美排序一致）；45,056 档位真机 `priority` (51.34%) 与 `slru` (51.32%) 仅差 0.02 pp；达到 50% 与 70% 命中率目标的最小 KV 槽位推荐与真机 2/2 完全一致（分别为 45,056 与 94,208 槽位）。
+![主校准矩阵曲线与有符号误差热力图](docs/figures/fig1_matrix_curves_and_heatmap.svg)
 
-| 策略 | KV 槽位 | 真机命中率 | 仿真命中率 | 有符号误差 (pp) | 绝对误差 (pp) | 3 次真机复现样本标准差 (pp) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| lru | 28,672 | 32.64% | 32.64% | +0.0000 | 0.0000 | - |
-| slru | 28,672 | 32.95% | 33.15% | +0.1977 | 0.1977 | - |
-| tlru | 28,672 | 32.82% | 32.82% | +0.0000 | 0.0000 | - |
-| priority | 28,672 | 32.93% | 33.07% | +0.1384 | 0.1384 | - |
-| lru | 45,056 | 48.93% | 49.92% | +0.9884 | 0.9884 | 0.6150 (3 次均值 49.61%) |
-| slru | 45,056 | 51.32% | 51.31% | -0.0099 | 0.0099 | 0.0000 |
-| tlru | 45,056 | 49.26% | 50.20% | +0.9415 | 0.9415 | - |
-| priority | 45,056 | 51.34% | 49.30% | -2.0436 | 2.0436 | - |
-| lru | 61,440 | 57.93% | 58.14% | +0.2076 | 0.2076 | - |
-| slru | 61,440 | 60.51% | 60.56% | +0.0494 | 0.0494 | - |
-| tlru | 61,440 | 57.91% | 57.97% | +0.0642 | 0.0642 | - |
-| priority | 61,440 | 57.76% | 57.77% | +0.0148 | 0.0148 | 0.0000 |
-| lru | 77,824 | 64.81% | 64.56% | -0.2471 | 0.2471 | - |
-| slru | 77,824 | 64.95% | 64.95% | +0.0000 | 0.0000 | - |
-| tlru | 77,824 | 64.08% | 64.08% | +0.0000 | 0.0000 | - |
-| priority | 77,824 | 63.90% | 63.90% | +0.0000 | 0.0000 | - |
-| lru | 94,208 | 70.81% | 70.47% | -0.3385 | 0.3385 | - |
-| slru | 94,208 | 70.90% | 70.80% | -0.1063 | 0.1063 | - |
-| tlru | 94,208 | 70.77% | 70.66% | -0.1112 | 0.1112 | - |
-| priority | 94,208 | 69.97% | 69.97% | -0.0025 | 0.0025 | - |
+步级耗时模型仅在独立校准集 `weka_calib_train`（5 条轨迹、45 会话、126 轮）上拟合一次：剔除 4 个冷启动 Triton JIT 异常步后基于 4,487 个稳态步训练 `Ridge-5 + GBR-50 + 步间开销` 模型，折内 80/20 验证 MAPE 为 `extend` 1.69%、`decode` 4.23%（[configs/qwen3_0_6b_rtx4090_latency_metrics.json](configs/qwen3_0_6b_rtx4090_latency_metrics.json)）。完整 20 格结果见 [reports/matrix_weka_4x5_report.md](reports/matrix_weka_4x5_report.md) 与 [reports/matrix_weka_4x5_telemetry.json](reports/matrix_weka_4x5_telemetry.json)：
 
-### 2. 四档同条件消融对照（同一 20 组真机基准）
+- **20 格全矩阵指标（零失败）**：**MAE = 0.2731 pp，MaxAE = 2.0436 pp**；分策略 MAE：`slru` **0.0726 pp**、`tlru` **0.2234 pp**、`lru` **0.3563 pp**、`priority` **0.4399 pp**；20 格中有 6 格误差在 0.000 至 0.002 pp 内，16 格低于 0.25 pp。
+- **双口径核对与规划器一致性**：全部 20 格逐请求加权命中率与 Prometheus 计数器增量最大差值为 `0.000000 pp`；5 档容量中 4 档最优策略与真机完全一致（28K、61K、77K 三档达成 **Spearman = 1.0000 / Kendall = 1.0000**），50% 与 70% 命中率最小 KV 槽位推荐与真机 2/2 完全一致（45,056 与 94,208）。
 
-Tier 1、Tier 2 与 Tier 4 结果归档在 [reports/matrix_weka_4x5_report.json](reports/matrix_weka_4x5_report.json)，Tier 3 近邻插值结果归档在 [reports/matrix_weka_4x5_knn_k5.json](reports/matrix_weka_4x5_knn_k5.json)。
-
-| 仿真方案 | 20 组 MAE (pp) | 20 组 MaxAE (pp) | 是否通过 2.0/5.0 pp 及格线 | 是否达到 1.0 pp 优秀线 | 是否达 0.3 pp 冲击线 |
+| 仿真方案 (`weka_eval_matrix` 同一 20 格真机基准) | MAE (pp) | MaxAE (pp) | 2.0/5.0 pp 门禁 | 1.0 pp 优秀线 | 0.3 pp 冲击线 |
 | --- | ---: | ---: | :---: | :---: | :---: |
 | Tier 1: 串行页级 LRU 基线 (`baseline-serial`) | 28.8369 | 50.9662 | 否 | 否 | 否 |
-| Tier 2: 未校准线性耗时闭环 HiSim (`linear`) | 1.9188 | 5.2313 | 否（单组超 5.0 pp） | 否 | 否 |
-| Tier 3: 真机校准近邻插值闭环 HiSim (`replay_knn`, `knn_k=5`) | 0.8912 | 2.3599 | 是 | 是 | 否 |
+| Tier 2: 未校准线性耗时闭环 HiSim (`linear`) | 1.9188 | 5.2313 | 否（单格超 5.0 pp） | 否 | 否 |
+| Tier 3: 真机校准近邻插值闭环 HiSim (`replay_knn`, `k=5`) | 0.8912 | 2.3599 | 是 | 是 | 否 |
 | Tier 4: `Ridge-5 + GBR-50 + 步间开销` 闭环 HiSim (`calibrated_ml`) | **0.2731** | **2.0436** | **是** | **是** | **是** |
 
-### 3. 未见轨迹零重训泛化验证：`weka_eval_heldout`（4 策略 × 3 档容量，共 12 组）
+### 2. 多形态分布外零重训泛化 (`weka_eval_heldout`、`weka_v3_long_decode`、`weka_v3_compaction_branch`)
 
-在第三组完全独立的真实 Weka 轨迹（4 条未见轨迹、20 个会话、59 轮请求、880,960 输入 token）上直接复用同一份耗时模型，不做重新校准或参数微调（详细报告见 [reports/heldout_weka_4x3_report.md](reports/heldout_weka_4x3_report.md)）：
+直接复用同一份在短解码 (`max_output=32`, 24K ctx) 校准集上训练的耗时模型，不进行任何重新校准，在三套完全未见且形态迥异的新轨迹上测试 36 格真机对照：
 
-- **Calibrated ML 闭环 HiSim**：**MAE = 0.3197 pp，MaxAE = 0.6974 pp**（全部 12 组均低于 0.70 pp 且零失败；`slru@28672` 与 `tlru@28672` 均为 `0.0000 pp` 精确一致，`slru@45056` 三次真机复现标准差 `0.0000 pp`，`lru@45056` 为 `0.3551 pp`）
-- 对照基线：未校准线性 HiSim MAE = `2.0777 pp` (MaxAE `4.2281 pp`，未通过 2.0 pp 门槛)；串行页级 LRU MAE = `30.2179 pp` (MaxAE `41.6055 pp`)
-- **容量与策略选型一致性**：在 45,056（`lru`）与 65,536（`tlru`，Spearman = 1.0000 / Kendall = 1.0000）两档与真机最优策略完全一致；28,672 档位真机 `slru` (34.63%) 与 `priority` (34.53%) 仅差 0.10 pp（Spearman = 0.8000）；达到 50% 命中率目标的最小容量与策略建议与真机完全一致（65,536 槽位 + `tlru`）。合并主矩阵与留出集共 **32 组核心真机对照，直接平均总 MAE 为 0.2905 pp**。
+- **`weka_eval_heldout`（12 格，[reports/heldout_weka_4x3_report.md](reports/heldout_weka_4x3_report.md)）**：**MAE = 0.3197 pp，MaxAE = 0.6974 pp**，12 格全部低于 0.70 pp（对照线性 HiSim 2.0777 pp 未过门禁）。与主矩阵合并 32 格直接平均总 MAE = **0.2905 pp**。
+- **`weka_v3_long_decode`（12 格，输出长度放大 6 倍至 192 token、32K 上下文、20.0% 长度回退，[reports/v3_long_decode_4x3_report.md](reports/v3_long_decode_4x3_report.md)）**：**MAE = 0.4308 pp，MaxAE = 1.1850 pp**，请求级均值 `D_req` 仅 **1.1202 pp**；53,248 槽位四策略全员与 `lru@73728` 共 5 格达到 **0.0000 pp 零误差**（对照串行 LRU 13.8925 pp，线性 HiSim 0.9665 pp）。
+- **`weka_v3_compaction_branch`（12 格，20.8% 长度回退、14.3% 部分分叉、严格追加仅占 9.1%、32K 上下文，[reports/v3_compaction_branch_4x3_report.md](reports/v3_compaction_branch_4x3_report.md)）**：**MAE = 0.7833 pp，MaxAE = 2.8230 pp**，请求级均值 `D_req` 仅 **1.5543 pp**；36K 三策略与 `tlru@53K` 共 4 格零误差，`slru@53K` 三次真机复现标准差 `0.0000 pp`（对照串行 LRU 19.4221 pp）。
 
-### 4. 非默认服务端配置跨配置鲁棒性验证（零重训，5 场景）
+### 3. 上游采集器同步开销发现与默认生产模式 (`overlap + CUDA Graph`) 实测
 
-针对主办方评测环境可能启用的非默认 SGLang 服务端参数（最长前缀匹配调度 `--schedule-policy lpm`、优先级调度 `--enable-priority-scheduling`、token 级 RadixCache `--page-size 1`），我们在 `weka_eval_heldout` 上直接复用在 `fcfs, page_size=16` 下拟合的同一耗时模型开展 5 组真机对照（完整报告与配置回读校验见 [reports/cross_config_verification.md](reports/cross_config_verification.md)）。测试中我们发现并修复了零思考间隔闭环续轮在队列非空时同步抢占的因果漏洞（在 `hisim_hooks.py` 中对非空等待队列施加无参单步释放偏移 `now + 1e-6`），使 `--enable-priority-scheduling` 误差由 `-16.288 pp` 降至 **`0.0000 pp`**，且经 32 组 FCFS 核心矩阵纯 CPU 复算确认命中率零变动（0/32 组变化）：
+在将离线仿真扩展到 SGLang 默认生产模式（同时开启 `--enable-overlap-schedule` 与 prefill/decode CUDA Graph）的过程中，我们通过四组同条件 A/B/C/D 真机受控探测 ([reports/collector_sync_probe.json](reports/collector_sync_probe.json)) 定位出两项关键系统机理：
 
-| 场景 | 调度器 | 优先级调度 | Page Size | 逐出策略 | 真机命中率 | 仿真命中率 | 绝对误差 (pp) | 时长比 (Sim/Srv) | 门禁 |
-| --- | --- | :---: | ---: | --- | ---: | ---: | ---: | ---: | :---: |
-| `lpm_lru_45056` | `lpm` | 关 | 16 | `lru` | 60.66% | 58.56% | 2.0995 | 1.1266 | PASS |
-| `lpm_slru_45056` | `lpm` | 关 | 16 | `slru` | 60.15% | 63.08% | 2.9350 | 1.0419 | PASS |
-| `prio_sched_priority_45056` | `fcfs` | 开 | 16 | `priority` | 51.22% | 51.22% | **0.0000** | 1.0166 | PASS |
-| `page1_lru_45056` | `fcfs` | 关 | 1 | `lru` | 44.42% | 43.72% | 0.6984 | 1.0782 | PASS |
-| `page1_slru_45056` | `fcfs` | 关 | 1 | `slru` | 43.85% | 43.16% | 0.6974 | 1.0953 | PASS |
+1. **上游 `sglang-simulator-collect` 双同步耗时放大效应**：在关闭 overlap 与 CUDA Graph 时，普通服务器 `A` 首轮完成于 `1.652s`，开启采样后的 `sglang-simulator-collect` (`C`) 因在每个 `run_batch` 前后各插入一次 `torch.cuda.synchronize()` 打断了 CPU-GPU 异步内核流水，使首轮完成时刻放大 **+28.09%** 至 `2.116s`；而我们的校准模型预测值为 **`2.117s`（仅差 +0.97 ms）**，证明早期的细微步时差异源自采集工具自身同步开销而非回归欠拟合。
+2. **默认 `overlap + CUDA Graph` 跨越抢占边界的 +3.65 pp 命中率跳变**：使用 `kvsim calibrate-server --enable-cuda-graph` 采集后，decode 基础截距由 `14.07 ms` 降至 **`2.25 ms`**（80/20 验证 decode MAE 仅 **0.13 ms / MAPE 1.27%**，详见 [configs/qwen3_0_6b_rtx4090_cg_latency_metrics.json](configs/qwen3_0_6b_rtx4090_cg_latency_metrics.json)）。由于首轮请求 (`main:0`, 960 输入 / 23 输出) 在 `0.101s` 即可完成，成功避开了 `0.150s` 到达的长提示 `e465` (17,472 token) 的分块抢占，使其子代理提前 1.55 秒扇出并使 `lru@45056` 真实命中率由 `44.41%` 跃升至 `48.06%`（+3.65 pp）；我们的 overlap 闭环仿真在 `0.116s` 精确复现了这一抢占边界穿越。
 
-5 组非默认配置均通过完整性与配置回读检查，**MAE = 1.2861 pp、MaxAE = 2.9350 pp（门禁 PASS）**。
+在完整默认生产模式 4×3 矩阵 ([reports/v3_default_overlap_cg_4x3_report.md](reports/v3_default_overlap_cg_4x3_report.md) 与 [reports/v3_default_overlap_cg_repeat_analysis.json](reports/v3_default_overlap_cg_repeat_analysis.json)) 中：
+- **非悬崖 8 格（28K 与 64K 全四策略）**：**MAE = 0.3060 pp，MaxAE = 0.9953 pp**，28,672 档位四策略全部 **0.0000 pp 精确命中**。
+- **45,056 悬崖档位真实服务器自身双峰非确定性**：在同一真实服务器连续执行 3 次完全相同运行，`lru@45056` 自身在 `48.06%` 与 `51.28%` 间摆动（幅宽 `3.22 pp`，SD `1.86 pp`，仿真预测 `50.71%` 落入区间内），`priority@45056` 自身在 `42.41%` 至 `47.77%` 间摆动（幅宽 `5.35 pp`，SD `2.89 pp`，仿真预测 `47.03%` 落入区间内），`slru@45056` 因首轮在 `0.100s` 与 `0.399s` 间跨越抢占边界自身跳变 `5.19 pp`。以 3 次真机均值为基准，12 格 MAE 为 **1.0861 pp**（单次运行 MAE `1.5952 pp`）。这一实证直接说明在开启异步 overlap 调度时，评测基准必须报告多次重复真机方差以避免将服务端自身双峰竞态误判为仿真误差。
 
-### 5. 纯 CPU 256K 超长上下文与百万级 KV 槽位扩展性验证 (`weka_256k_cpu_scale`)
+### 4. 第二款更大规模真实模型 (`Qwen3-1.7B`, 3 倍参数量) 与跨配置验证
 
-在 4 条原始 256K Weka 轨迹中按每会话最多 12 轮抽样（保留 167/317 次请求、单轮输入不截断，实测最高输入长度 214,464 token、P99 为 206,715 token、总输入 11,976,704 token）运行纯 CPU 闭环仿真（完整输出见 [reports/scale_256k_cpu.json](reports/scale_256k_cpu.json)）：
+为了验证方法论不依赖单一小模型，我们使用 `kvsim calibrate-server` 在 `Qwen/Qwen3-1.7B`（隐藏维度与 FFN 宽度均为 0.6B 的 2 倍、权重 3.8 GB）上端到端自动完成延迟采样与拟合（零冷启动剔除，80/20 验证 `extend` MAPE **1.40%**、`decode` MAPE **1.83%**，[configs/qwen3_1_7b_rtx4090_latency_metrics.json](configs/qwen3_1_7b_rtx4090_latency_metrics.json)）：
 
-| 策略 | KV 槽位 | 纯 CPU 仿真命中率 | 墙钟耗时 (s) | 累计子进程内存高水位 (MiB) | 等效 Qwen3-0.6B KV 显存 | 等效 Qwen3-32B KV 显存 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| lru | 262,144 | 42.27% | 16.84 | 1,430 | 28.0 GiB | 64.0 GiB |
-| slru | 262,144 | 42.19% | 17.07 | 1,430 | 28.0 GiB | 64.0 GiB |
-| lru | 524,288 | 83.81% | 16.06 | 1,436 | 56.0 GiB | 128.0 GiB |
-| slru | 524,288 | 82.31% | 16.33 | 1,436 | 56.0 GiB | 128.0 GiB |
-| lru | 1,048,576 | 85.47% | 16.01 | 1,442 | 112.0 GiB | 256.0 GiB |
-| slru | 1,048,576 | 85.87% | 16.17 | 1,442 | 112.0 GiB | 256.0 GiB |
+- **163 轮主矩阵 `weka_eval_matrix`（4×3，2.59M token，[reports/v3_qwen3_1_7b_matrix_4x3_report.md](reports/v3_qwen3_1_7b_matrix_4x3_report.md)）**：**MAE = 1.3939 pp，MaxAE = 3.2347 pp（通过官方 2.0/5.0 pp 门禁）**；77,824 槽位四策略 MAE 仅 **0.218 pp**（`priority@77824` 为 **0.0000 pp**），`slru@61440` 三次真机标准差 `0.0285 pp`，全矩阵端到端时长比落在 `0.93x` 至 `1.01x`。
+- **59 轮留出集 `weka_eval_heldout`（4×3，[reports/v3_qwen3_1_7b_4x3_report.md](reports/v3_qwen3_1_7b_4x3_report.md)）**：28K 四策略误差 `0.49` 至 `1.06 pp`；但在 45K 档位中，两个并发子代理在真机上恰好落入 **2 毫秒碰撞窗口** (`9.422s` vs `9.424s`)，导致真实 `Qwen3-1.7B` 服务器自身 3 次重复运行即在 `39.35%` 至 `45.47%` 间摆动 **6.12 pp**（仿真 `39.81%` 落在真机区间内，单次 12 格 MAE `2.6995 pp`）。
+- **跨配置鲁棒性（`lpm`、优先级调度、`page_size=1`，5 场景零重训，[reports/cross_config_verification.md](reports/cross_config_verification.md)）**：**MAE = 1.2861 pp，MaxAE = 2.9350 pp（PASS）**，其中无参单步队列因果守卫 (`now + 1e-6 if waiting_queue else now`) 将 `--enable-priority-scheduling` 误差从 `-16.29 pp` 归零至 **`0.0000 pp`**，且 32 组 FCFS 核心矩阵零变动（0/32）。
 
-单核纯 CPU 仅需约 16 至 17 秒与约 1.41 GiB 内存（`RUSAGE_CHILDREN.ru_maxrss` 累计高水位）即可完成等效 256 GiB GPU KV 显存规模的百万槽位仿真；仿真曲线在 262K 到 524K 槽位间呈现 41.54 个百分点的命中率跃升（注：该百万槽位规模超出单卡 16 GiB 物理显存上限，本节为纯 CPU 离线仿真扩展性验证，未与 256 GiB 集群真机对照）。
+### 5. 端到端官方交付链路验证 (`EXACT_OUTPUT` + 上游 `bench_serving` + 无 GPU 干净安装)
 
-## 一键复现实验流程
+全部交付闭环均在真实 RTX 4090 与干净虚拟环境中自动化实测归档 ([reports/e2e_delivery_verification.md](reports/e2e_delivery_verification.md))：
+
+| 精确输出链式对账 (`EXACT_OUTPUT, strict=True`) | 轮数 | 真机命中率 | 仿真命中率 | 绝对误差 (pp) | 请求级 `D_req` (pp) | 输入失配 | 仿真 vs 录制输出哈希 | 真机并发 BF16 贪心一致 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| `synthetic_reconciliation` | 16 | 78.99% | 78.21% | **0.7782** | 0.7782 | 0 | **16/16** | 14/16 |
+| `synthetic_stress_suite` | 29 | 70.50% | 70.50% | **0.0000** | **0.0000** | 0 | **29/29** | 27/29 |
+| `weka_mini_exact` | 39 | 63.15% | 63.62% | **0.4637** | 5.3081 | 0 | **39/39** | 35/39 |
+
+- **上游官方基准直接联调**：导出的 `data/sample/weka_mini_sglang_agentic_trace.json` 直接送入 `python -m sglang.benchmark.serving --backend sglang-oai-chat --dataset-name agentic-trace`，返回码 `0` (`PASS`，15/15 多轮对话请求成功，生成 240 token)。
+- **无 GPU 干净环境自检**：`bash scripts/verify_clean_install.sh --with-hisim-python <venv_py>` 在 `CUDA_VISIBLE_DEVICES=""` 下全新 `pip install` 并通过 66 项纯 CPU 核心单测与纯 CPU HiSim CLI 仿真校验。
+
+### 6. 纯 CPU 256K 超长上下文与百万级 KV 槽位扩展性 (`weka_256k_cpu_scale`)
+
+![纯 CPU 256K 超长上下文与百万槽位扩展曲线](docs/figures/fig4_256k_cpu_scaling.svg)
+
+在 4 条原始 256K Weka 轨迹（167 轮单轮不截断、最长 214,464 token、总输入 1,197.7 万 token，完整数据见 [reports/scale_256k_cpu.json](reports/scale_256k_cpu.json)）上，单核纯 CPU 仅需约 **16 至 17 秒** 与 **1.41 GiB** 峰值内存即可完成等效 256 GiB GPU KV 显存（1,048,576 槽位）的闭环策略仿真，并捕捉到 262K 到 524K 槽位间 **41.54 个百分点** 的命中率跃升拐点（注：百万槽位规模超出单卡 16 GiB 物理显存，本项为纯 CPU 离线扩展性基准）。
+
+## 一键复现命令
 
 ```bash
-# 1. 运行全量单元测试与静态检查
-ruff check src tests scripts
+# 1. 静态检查与全量测试
+ruff check src tests scripts studio
 pytest -q
 
-# 2. 直接从魔搭 Hub 拉取已切分好的四套脱敏数据集（或从公开原始 Weka traces.jsonl 本地重建）
+# 2. 从魔搭 Hub 拉取全部切分与全量 393 条规范化语料
 pip install modelscope
 modelscope download \
   --dataset mumu0718/sglang-agentic-kvsim-traces \
   --local_dir ./ms_traces
 cp ./ms_traces/splits/*.jsonl.gz ./datasets/
 
-# 如需从原始 SemiAnalysis Weka traces.jsonl 自行重建：
-python scripts/build_benchmark_datasets.py \
-  --raw-weka /path/to/cc-traces-weka-062126-256k/traces.jsonl \
-  --out-dir ./datasets \
-  --sample-dir ./data/sample
+# 3. 复现五层 Mattson/SHARDS MRC 受控消融（纯 CPU）
+python scripts/run_mrc_ablation.py \
+  --eval-matrix-dataset ./datasets/weka_eval_matrix.jsonl.gz \
+  --heldout-dataset ./datasets/weka_eval_heldout.jsonl.gz \
+  --matrix-run-dir ./runs/v2_uncontended_matrix_4x5 \
+  --heldout-run-dir ./runs/v2_uncontended_heldout_4x3 \
+  --out-json reports/mrc_mechanism_ablation.json \
+  --out-md reports/mrc_mechanism_ablation.md
 
-# 3. 在单卡 GPU 上仅用 weka_calib_train 采集步耗时并拟合延迟模型
-python scripts/collect_latency_profile.py \
+# 4. 端到端真机校准、4x5 矩阵、分布外矩阵与 Qwen3-1.7B 验证
+kvsim calibrate-server \
   --model-path /path/to/Qwen3-0.6B \
   --dataset ./datasets/weka_calib_train.jsonl.gz \
   --capacities 32768 65536 \
-  --steps-output ./runs/calib_profile/schedule_batch_steps.jsonl \
-  --model-output configs/qwen3_0_6b_rtx4090_latency.json \
+  --output configs/qwen3_0_6b_rtx4090_latency.json \
   --metrics-output configs/qwen3_0_6b_rtx4090_latency_metrics.json
 
-# 4. 运行 4 策略 x 5 容量主校准矩阵、消融与真机复现波动测试
 python scripts/run_matrix_benchmark.py \
   --model-path /path/to/Qwen3-0.6B \
   --sim-model-path configs/models/qwen3_0_6b \
   --dataset ./datasets/weka_eval_matrix.jsonl.gz \
   --predictor-artifact configs/qwen3_0_6b_rtx4090_latency.json \
-  --predictor-kind calibrated_ml \
   --policies lru slru tlru priority \
   --capacities 28672 45056 61440 77824 94208 \
   --repeat-cells lru@45056 slru@45056 priority@61440 \
@@ -244,29 +257,13 @@ python scripts/run_matrix_benchmark.py \
   --run-ablations \
   --output-dir ./runs/matrix_weka_4x5
 
-# 5. 运行未见轨迹 4 策略 x 3 容量留出泛化测试（零重训复用同一耗时模型）
-python scripts/run_matrix_benchmark.py \
-  --model-path /path/to/Qwen3-0.6B \
-  --sim-model-path configs/models/qwen3_0_6b \
-  --dataset ./datasets/weka_eval_heldout.jsonl.gz \
-  --predictor-artifact configs/qwen3_0_6b_rtx4090_latency.json \
-  --predictor-kind calibrated_ml \
-  --policies lru slru tlru priority \
-  --capacities 28672 45056 65536 \
-  --repeat-cells lru@45056 slru@45056 \
-  --repeat-count 3 \
-  --run-ablations \
-  --output-dir ./runs/heldout_weka_4x3
-
-# 6. 运行纯 CPU 256K 百万槽位扩展性基准（无需 GPU）
-python scripts/run_256k_cpu_scale.py \
-  --dataset ./datasets/weka_256k_cpu_scale.jsonl.gz \
-  --model-path configs/models/qwen3_256k \
-  --output-json reports/scale_256k_cpu.json
+# 5. 重绘全部四幅矢量图表
+python scripts/generate_figures.py --reports-dir reports --out-dir docs/figures
 ```
 
-## 已知边界与残余误差分析
+## 已知边界与诚实说明
 
-1. **已观测到的并发竞态与时序敏感点**：首分叉定位器在主矩阵与留出矩阵上均反复捕获到同一类早期分叉现象，即多个子代理在同一逻辑时刻 (`spawn_delay_s = 0`) 并发提交时，FastAPI 与本地 TCP 套接字的毫秒级入队顺序差异会交换共享前缀子代理的首命中归属；此外，历史基线步级耗时预测误差（`Ridge-5` 为 3.85% 至 5.25% MAPE，新版 `Ridge-5 + GBR-50` 校准集折内过滤后 80/20 验证已降至 1.69% 至 4.23% MAPE）与极短长度跨分布外推也会在内存紧张的淘汰边界放大单轮命中差异。
-2. **真机内核预热与移动端 GPU 睿频波动**：在 Triton 注意力后端下，未预热的首次大长度前缀扩展会触发数百毫秒级内核 JIT 编译；移动端 GPU 在临界容量点也可能出现轻微频率抖动与并发竞态波动（如 `lru@45056` 三次复测区间 48.93% 至 50.13%、标准差 0.6150 pp，而 `slru@45056` 与 `priority@61440` 三次复测标准差均为 0.0000 pp）。建议真机校准前始终执行带前缀扩展轮次的预热。
-3. **当前已验证范围与未覆盖项**：本仓库全部真机校准基于单卡 `Qwen3-0.6B`、`disable_overlap_schedule=True` 与纯 GPU 设备 KV 池完成，隐藏测试集最终成绩须由官方评测环境实测确认。开启 overlap schedule、多卡张量并行 (TP/PP)、HiCache L2 主机内存/磁盘卸载以及跨集群 Router 会话亲和调度属于后续扩展方向，暂未计入本次实测结论。
+1. **临界容量处的真机竞态与重复方差下界**：当多个共享前缀子代理在同一逻辑时刻并发扇出且 KV 池处于临界容量（如 `45,056`）时，真实 SGLang 服务器自身受 FastAPI/ZMQ 微秒级入队顺序与异步 overlap 流水影响，在连续 3 次相同运行中就会出现 `3.22` 至 `6.12 pp` 的双峰波动（如 `Qwen3-0.6B` 默认 overlap 模式下 `priority@45056` 波动 `5.35 pp`，`Qwen3-1.7B` `lru@45056` 波动 `6.12 pp`）。单次真机运行误差在悬崖点存在不可约方差下界；这也是我们在评估报告中同时给出 `D_req` 与 3 次重复均值方差的原因。
+2. **持续满载下的移动端 GPU 温控频漂与采集器同步开销**：在 16 GiB 移动端 RTX 4090 上连续跑 200 至 300 秒 `Qwen3-1.7B` 满载测试时，后段持续功耗会带来约 2% 至 5% 的时钟漂移；此外，上游 `sglang-simulator-collect` 在 eager 模式下因步前后双 `cuda.synchronize()` 会给短预填充引入约 28% 的观测偏移。后续向数据中心定频 GPU 迁移或在上游使用 CUDA Event 异步计时可进一步收紧步时残差。
+3. **BF16 并发批大小导致的贪心采样微小分歧**：即使在 `temperature=0.0` 下，单请求录制 (`bs=1`) 与并发闭环回放 (`bs>=2`) 之间的 BF16 矩阵乘归约顺序差异仍会在约 9.5% 的轮次上翻转个别 token（如 `EXACT_OUTPUT` 测试中真机贪心一致率为 76/84，而仿真器与录制输出哈希为 84/84 完全一致）。
+4. **已验证范围与未覆盖项**：当前 100 格真机验证均基于单卡单机环境 (`Qwen3-0.6B`、`Qwen3-1.7B`、纯 GPU 设备 KV 池) 完成，最终比赛排名仍须以主办方隐藏轨迹集在官方评测环境中的实测结果为准。多卡张量并行 (TP/PP)、HiCache L2 主机内存/磁盘卸载以及多副本 Router 会话亲和路由属于后续扩展方向，暂未计入本次真机误差结论。

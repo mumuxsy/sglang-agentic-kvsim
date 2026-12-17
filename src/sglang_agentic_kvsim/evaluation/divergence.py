@@ -35,6 +35,11 @@ class DivergenceReport:
     server_active_requests: int
     sim_active_requests: int
     active_requests_delta: int
+    request_level_abs_diff_pp: float = 0.0
+    net_signed_diff_pp: float = 0.0
+    cancellation_gap_pp: float = 0.0
+    divergent_turn_count: int = 0
+    total_matched_turns: int = 0
 
 
 def _index(records: Sequence[RequestExecutionRecord]) -> dict[str, RequestExecutionRecord]:
@@ -72,6 +77,10 @@ def locate_first_divergence(
     sim = _index(sim_records)
     mismatches = []
     errors = []
+    matched_prompt_tokens = 0
+    sum_abs_delta_tokens = 0
+    sum_signed_delta_tokens = 0
+    total_matched = 0
     failed = {
         r.turn_id for records in (server_records, sim_records) for r in records if not r.success
     }
@@ -87,7 +96,11 @@ def locate_first_divergence(
         ):
             mismatches.append(key)
             continue
+        total_matched += 1
+        matched_prompt_tokens += actual.prompt_tokens
         delta = predicted.cached_tokens - actual.cached_tokens
+        sum_abs_delta_tokens += abs(delta)
+        sum_signed_delta_tokens += delta
         if abs(delta) > token_tolerance:
             errors.append(
                 DivergencePoint(
@@ -112,6 +125,14 @@ def locate_first_divergence(
     common = set(server_order).intersection(sim_order)
     completion_times = sorted((server[k].finish_time_s, sim[k].finish_time_s) for k in common)
     flipped = any(left[1] > right[1] for left, right in pairwise(completion_times))
+    req_abs_pp = (
+        100.0 * sum_abs_delta_tokens / matched_prompt_tokens if matched_prompt_tokens > 0 else 0.0
+    )
+    net_signed_pp = (
+        100.0 * sum_signed_delta_tokens / matched_prompt_tokens
+        if matched_prompt_tokens > 0
+        else 0.0
+    )
     return DivergenceReport(
         first_divergence=first,
         top_errors=sorted(errors, key=lambda p: abs(p.delta_tokens), reverse=True)[:top_k],
@@ -125,4 +146,9 @@ def locate_first_divergence(
         server_active_requests=server_active,
         sim_active_requests=sim_active,
         active_requests_delta=sim_active - server_active,
+        request_level_abs_diff_pp=round(req_abs_pp, 6),
+        net_signed_diff_pp=round(net_signed_pp, 6),
+        cancellation_gap_pp=round(max(0.0, req_abs_pp - abs(net_signed_pp)), 6),
+        divergent_turn_count=len(errors),
+        total_matched_turns=total_matched,
     )

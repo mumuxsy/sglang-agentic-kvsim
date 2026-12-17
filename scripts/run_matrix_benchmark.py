@@ -92,6 +92,7 @@ def _warmup_server(url: str, max_total_tokens: int) -> None:
         with urllib.request.urlopen(req, timeout=120) as resp:
             if resp.status >= 400:
                 raise RuntimeError(f"Warmup request failed with HTTP {resp.status}")
+    time.sleep(0.3)
 
 
 def _stop_server(proc: subprocess.Popen[bytes]) -> None:
@@ -134,6 +135,8 @@ def _run_server_cell(
     max_prefill_tokens: int,
     max_running_requests: int,
     mem_fraction_static: float,
+    enable_overlap_schedule: bool,
+    enable_cuda_graph: bool,
     cell_dir: Path,
     repeats: int,
 ) -> tuple[list[RequestExecutionRecord], RunSummary, list[RunSummary]]:
@@ -154,9 +157,12 @@ def _run_server_cell(
         str(port),
         "--attention-backend",
         "triton",
-        "--disable-overlap-schedule",
-        "--disable-decode-cuda-graph",
-        "--disable-prefill-cuda-graph",
+        *([] if enable_overlap_schedule else ["--disable-overlap-schedule"]),
+        *(
+            []
+            if enable_cuda_graph
+            else ["--disable-decode-cuda-graph", "--disable-prefill-cuda-graph"]
+        ),
         "--page-size",
         str(page_size),
         "--chunked-prefill-size",
@@ -261,6 +267,8 @@ def main() -> int:
     parser.add_argument("--max-prefill-tokens", type=int, default=16384)
     parser.add_argument("--max-running-requests", type=int, default=64)
     parser.add_argument("--mem-fraction-static", type=float, default=0.88)
+    parser.add_argument("--enable-overlap-schedule", action="store_true")
+    parser.add_argument("--enable-cuda-graph", action="store_true")
     parser.add_argument("--run-ablations", action="store_true")
     parser.add_argument("--skip-existing", action="store_true")
     parser.add_argument("--output-dir", required=True)
@@ -321,6 +329,8 @@ def main() -> int:
                     max_prefill_tokens=args.max_prefill_tokens,
                     max_running_requests=args.max_running_requests,
                     mem_fraction_static=args.mem_fraction_static,
+                    enable_overlap_schedule=args.enable_overlap_schedule,
+                    enable_cuda_graph=args.enable_cuda_graph,
                     cell_dir=cell_dir,
                     repeats=want_repeats,
                 )

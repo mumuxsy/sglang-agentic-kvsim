@@ -28,6 +28,7 @@ from sglang_agentic_kvsim.simulator import (
     SimulationConfig,
     run_closed_loop_simulation,
 )
+from sglang_agentic_kvsim.simulator.calibration import calibrate_server_latency
 from sglang_agentic_kvsim.simulator.predictor import fit_calibrated_latency_model
 from sglang_agentic_kvsim.trace import (
     OutputReconciliationMode,
@@ -123,6 +124,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         request_timeout_s=args.timeout_s,
         max_concurrent_requests=args.max_concurrency,
         scrape_metrics=not args.no_metrics,
+        record_output_token_ids=args.record_output_token_ids,
+        deterministic_dispatch=not args.no_deterministic_dispatch,
     )
     replayer = ClosedLoopReplayer(config)
     _, summary = asyncio.run(
@@ -159,6 +162,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         send_priority=args.send_priority,
         disable_overlap_schedule=not args.enable_overlap_schedule,
         output_mode=OutputReconciliationMode(args.output_mode),
+        strict_exact_output=args.strict_exact_output,
         predictor=predictor,
     )
     _, summary = run_closed_loop_simulation(
@@ -194,6 +198,24 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
                     steps.append(json.loads(stripped))
     meta = fit_calibrated_latency_model(steps, Path(args.output))
     print(json.dumps(meta, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_calibrate_server(args: argparse.Namespace) -> int:
+    summary = calibrate_server_latency(
+        model_path=args.model_path,
+        dataset_path=args.dataset,
+        capacities=args.capacities,
+        model_output=Path(args.output),
+        metrics_output=Path(args.metrics_output) if args.metrics_output else None,
+        steps_output=Path(args.steps_output) if args.steps_output else None,
+        page_size=args.page_size,
+        chunked_prefill_size=args.chunked_prefill_size,
+        mem_fraction_static=args.mem_fraction_static,
+        enable_cuda_graph=args.enable_cuda_graph,
+        max_outlier_ratio=args.max_outlier_ratio,
+    )
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -295,6 +317,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--timeout-s", type=float, default=300.0)
     p_rep.add_argument("--max-concurrency", type=int, default=None)
     p_rep.add_argument("--no-metrics", action="store_true")
+    p_rep.add_argument("--record-output-token-ids", action="store_true")
+    p_rep.add_argument("--no-deterministic-dispatch", action="store_true")
     p_rep.set_defaults(func=_cmd_replay)
 
     p_sim = sub.add_parser("simulate", help="Run pure-CPU HiSim closed-loop simulation")
@@ -313,6 +337,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--send-priority", action="store_true")
     p_sim.add_argument("--enable-overlap-schedule", action="store_true")
     p_sim.add_argument("--output-mode", choices=["fixed_history", "exact_output"], default="fixed_history")
+    p_sim.add_argument("--strict-exact-output", action="store_true")
     p_sim.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default="linear")
     p_sim.add_argument("--predictor-artifact", default=None)
     p_sim.add_argument("--knn-k", type=int, default=3)
@@ -334,6 +359,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_cal.add_argument("--steps-jsonl", nargs="+", required=True)
     p_cal.add_argument("--output", required=True)
     p_cal.set_defaults(func=_cmd_calibrate)
+
+    p_calsrv = sub.add_parser(
+        "calibrate-server",
+        help="Launch sglang-simulator-collect on a target model/GPU and fit a calibrated predictor",
+    )
+    p_calsrv.add_argument("--model-path", required=True)
+    p_calsrv.add_argument("--dataset", required=True)
+    p_calsrv.add_argument("--output", required=True)
+    p_calsrv.add_argument("--metrics-output", default=None)
+    p_calsrv.add_argument("--steps-output", default=None)
+    p_calsrv.add_argument("--capacities", type=int, nargs="+", default=[32768, 65536])
+    p_calsrv.add_argument("--page-size", type=int, default=16)
+    p_calsrv.add_argument("--chunked-prefill-size", type=int, default=2048)
+    p_calsrv.add_argument("--mem-fraction-static", type=float, default=0.88)
+    p_calsrv.add_argument("--enable-cuda-graph", action="store_true")
+    p_calsrv.add_argument("--max-outlier-ratio", type=float, default=4.0)
+    p_calsrv.set_defaults(func=_cmd_calibrate_server)
 
     p_diag = sub.add_parser("diagnose", help="Locate first cache hit divergence between server and simulator")
     p_diag.add_argument("--server-records", required=True)

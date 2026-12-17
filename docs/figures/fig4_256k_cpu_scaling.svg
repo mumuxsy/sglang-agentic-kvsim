@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="410" viewBox="0 0 1120 410" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1120" height="410" fill="#FFFFFF"/>
+<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">Pure-CPU 256K Long-Context &amp; 1M-Slot Offline KV Cache Scaling (weka_256k_cpu_scale)</text>
+<text x="36" y="54" font-size="12" fill="#475569">167 unclipped turns up to 214,464 tokens (11.98M total prompt tokens) simulated on single-core CPU in ~16s and 1.41 GiB peak RSS</text>
+<rect x="86" y="86" width="460" height="240" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<line x1="86" y1="306.0" x2="546" y2="306.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="310.0" font-size="11" fill="#475569" text-anchor="end">40%</text>
+<line x1="86" y1="266.0" x2="546" y2="266.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="270.0" font-size="11" fill="#475569" text-anchor="end">50%</text>
+<line x1="86" y1="226.0" x2="546" y2="226.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="230.0" font-size="11" fill="#475569" text-anchor="end">60%</text>
+<line x1="86" y1="186.0" x2="546" y2="186.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="190.0" font-size="11" fill="#475569" text-anchor="end">70%</text>
+<line x1="86" y1="146.0" x2="546" y2="146.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="150.0" font-size="11" fill="#475569" text-anchor="end">80%</text>
+<line x1="86" y1="106.0" x2="546" y2="106.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="110.0" font-size="11" fill="#475569" text-anchor="end">90%</text>
+<line x1="146.0" y1="86" x2="146.0" y2="326" stroke="#E2E8F0" stroke-width="1"/>
+<text x="146.0" y="344" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">256K slots</text>
+<line x1="316.0" y1="86" x2="316.0" y2="326" stroke="#E2E8F0" stroke-width="1"/>
+<text x="316.0" y="344" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">512K slots</text>
+<line x1="486.0" y1="86" x2="486.0" y2="326" stroke="#E2E8F0" stroke-width="1"/>
+<text x="486.0" y="344" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">1024K slots</text>
+<polyline fill="none" stroke="#0284C7" stroke-width="2.6" points="146.0,296.9 316.0,130.8 486.0,124.1"/>
+<circle cx="146.0" cy="296.9" r="4.5" fill="#0284C7"/>
+<text x="146.0" y="282.9" font-size="10.5" font-weight="700" fill="#0284C7" text-anchor="middle">LRU 42.3%</text>
+<circle cx="316.0" cy="130.8" r="4.5" fill="#0284C7"/>
+<text x="316.0" y="116.8" font-size="10.5" font-weight="700" fill="#0284C7" text-anchor="middle">LRU 83.8%</text>
+<circle cx="486.0" cy="124.1" r="4.5" fill="#0284C7"/>
+<text x="486.0" y="110.1" font-size="10.5" font-weight="700" fill="#0284C7" text-anchor="middle">LRU 85.5%</text>
+<polyline fill="none" stroke="#0D9488" stroke-width="2.6" points="146.0,297.3 316.0,136.8 486.0,122.5"/>
+<circle cx="146.0" cy="297.3" r="4.5" fill="#0D9488"/>
+<text x="146.0" y="317.3" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="middle">SLRU 42.2%</text>
+<circle cx="316.0" cy="136.8" r="4.5" fill="#0D9488"/>
+<text x="338.0" y="156.8" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="middle">SLRU 82.3%</text>
+<circle cx="486.0" cy="122.5" r="4.5" fill="#0D9488"/>
+<text x="486.0" y="142.5" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="middle">SLRU 85.9%</text>
+<text x="316.0" y="370" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">Simulated KV Pool Capacity</text>
+<text x="620" y="84" font-size="13" font-weight="700" fill="#0F172A">Simulated GPU HBM vs Offline CPU Cost</text>
+<text x="620" y="110" font-size="12" font-weight="700" fill="#0F172A">262K slots   (Qwen3-32B KV equiv: 64 GiB GPU HBM)</text>
+<rect x="620" y="118" width="340" height="22" rx="4" fill="#F1F5F9"/>
+<rect x="620" y="118" width="85.0" height="22" rx="4" fill="#0284C7"/>
+<text x="970" y="133" font-size="11.5" font-weight="700" fill="#0D9488">16.8s | 1.40 GiB</text>
+<text x="620" y="154" font-size="10.5" fill="#64748B">Host CPU memory stays flat (~1.41 GiB) while modeled HBM scales 4x</text>
+<text x="620" y="188" font-size="12" font-weight="700" fill="#0F172A">524K slots   (Qwen3-32B KV equiv: 128 GiB GPU HBM)</text>
+<rect x="620" y="196" width="340" height="22" rx="4" fill="#F1F5F9"/>
+<rect x="620" y="196" width="170.0" height="22" rx="4" fill="#0284C7"/>
+<text x="970" y="211" font-size="11.5" font-weight="700" fill="#0D9488">16.1s | 1.40 GiB</text>
+<text x="620" y="232" font-size="10.5" fill="#64748B">Host CPU memory stays flat (~1.41 GiB) while modeled HBM scales 4x</text>
+<text x="620" y="266" font-size="12" font-weight="700" fill="#0F172A">1,048K slots   (Qwen3-32B KV equiv: 256 GiB GPU HBM)</text>
+<rect x="620" y="274" width="340" height="22" rx="4" fill="#F1F5F9"/>
+<rect x="620" y="274" width="340.0" height="22" rx="4" fill="#0284C7"/>
+<text x="970" y="289" font-size="11.5" font-weight="700" fill="#0D9488">16.0s | 1.41 GiB</text>
+<text x="620" y="310" font-size="10.5" fill="#64748B">Host CPU memory stays flat (~1.41 GiB) while modeled HBM scales 4x</text>
+</svg>

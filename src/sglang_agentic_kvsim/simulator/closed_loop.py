@@ -41,9 +41,12 @@ class ClosedLoopAgenticEngine:
         dataset: AgenticTraceDataset,
         codec: DeterministicBlockTokenCodec,
         output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY,
+        *,
+        strict_exact_output: bool = False,
     ) -> None:
         self.codec = codec
         self.output_mode = output_mode
+        self.strict_exact_output = strict_exact_output
         self.sessions = {s.session_id: s for s in dataset.sessions}
         self.turn_finish_times: dict[str, float] = {}
         self.session_finish_times: dict[str, float] = {}
@@ -74,11 +77,20 @@ class ClosedLoopAgenticEngine:
         events.append((ready, turn.turn_id))
 
     def _outputs(self, turn: AgenticTurn, length: int) -> list[int]:
-        ids = self.codec.synthesize_non_colliding_output_ids(turn.turn_id, length)
         if self.output_mode == OutputReconciliationMode.EXACT_OUTPUT:
-            recorded = (turn.recorded_output_token_ids or [])[:length]
-            ids[: len(recorded)] = recorded
-        return ids
+            recorded = turn.recorded_output_token_ids
+            if self.strict_exact_output:
+                if recorded is None or len(recorded) < length:
+                    raise ValueError(
+                        f"Turn {turn.turn_id} requires {length} recorded_output_token_ids in strict EXACT_OUTPUT mode"
+                    )
+                return list(recorded[:length])
+            ids = self.codec.synthesize_non_colliding_output_ids(turn.turn_id, length)
+            if recorded:
+                head = list(recorded[:length])
+                ids[: len(head)] = head
+            return ids
+        return self.codec.synthesize_non_colliding_output_ids(turn.turn_id, length)
 
     def pop_ready(self, current_time_s: float) -> list[ScheduledTurnSpec]:
         ready = []

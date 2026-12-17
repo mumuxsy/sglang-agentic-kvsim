@@ -83,7 +83,9 @@ def _extract_scheduler_overhead_ms(step_records: Sequence[dict]) -> dict[str, fl
     return {mode: float(median(vals)) if vals else 0.0 for mode, vals in gaps.items()}
 
 
-def fit_calibrated_latency_model(step_records: list[dict], output_path: Path) -> dict:
+def fit_calibrated_latency_model(
+    step_records: list[dict], output_path: Path, *, metadata: dict | None = None
+) -> dict:
     from sklearn.ensemble import GradientBoostingRegressor
     from sklearn.linear_model import Ridge
 
@@ -149,19 +151,53 @@ def fit_calibrated_latency_model(step_records: list[dict], output_path: Path) ->
                 for est in gbr.estimators_
             ]
         artifact[mode] = payload
+    if metadata is not None:
+        artifact["metadata"] = dict(metadata)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(artifact, allow_nan=False), encoding="utf-8")
     return artifact
 
 
-def _load_segments(config: PredictorConfig) -> dict[str, _Segment]:
+def check_artifact_compatibility(
+    artifact_metadata: dict | None, server_config: dict | object | None
+) -> list[str]:
+    if not artifact_metadata or server_config is None:
+        return []
+    cfg = (
+        server_config.model_dump()
+        if hasattr(server_config, "model_dump")
+        else dict(server_config)
+        if isinstance(server_config, dict)
+        else {}
+    )
+    warnings: list[str] = []
+    art_model = artifact_metadata.get("model_name")
+    srv_model = cfg.get("model_path")
+    if art_model and srv_model and Path(str(srv_model)).name != str(art_model):
+        warnings.append(f"model mismatch: artifact={art_model} vs server={Path(str(srv_model)).name}")
+    for key in (
+        "attention_backend",
+        "disable_decode_cuda_graph",
+        "disable_prefill_cuda_graph",
+        "page_size",
+        "chunked_prefill_size",
+    ):
+        a_val = artifact_metadata.get(key)
+        s_val = cfg.get(key)
+        if a_val is not None and s_val is not None and a_val != s_val:
+            warnings.append(f"{key} mismatch: artifact={a_val} vs server={s_val}")
+    return warnings
+
+
+def _load_segments(config: PredictorConfig) -> tuple[dict[str, _Segment], dict]:
     if config.kind == PredictorKind.LINEAR:
-        return {}
+        return {}, {}
     if not config.artifact_path:
         raise ValueError(f"{config.kind} requires artifact_path")
     data = json.loads(Path(config.artifact_path).read_text(encoding="utf-8"))
     if not data:
         raise ValueError("Empty latency artifact")
+    metadata = dict(data.pop("metadata", {})) if isinstance(data.get("metadata"), dict) else {}
     if config.kind == PredictorKind.REPLAY_KNN and not data.keys() & {"extend", "decode"}:
         segments = defaultdict(dict)
         for key, seconds in data.items():
@@ -170,7 +206,7 @@ def _load_segments(config: PredictorConfig) -> dict[str, _Segment]:
         data = {mode: {"table_ms": table} for mode, table in segments.items()}
     if data.keys() - {"extend", "decode"}:
         raise ValueError("Expected extend or decode latency data")
-    return {mode: _Segment(values) for mode, values in data.items()}
+    return {mode: _Segment(values) for mode, values in data.items()}, metadata
 
 
 class _Segment:
@@ -232,7 +268,7 @@ class _Segment:
 class CalibratedBatchLatencyModel:
     def __init__(self, config: PredictorConfig):
         self.config = config
-        self.segments = _load_segments(config)
+        self.segments, self.artifact_metadata = _load_segments(config)
         self.predictions = self.exact_hits = self.knn_fallbacks = self.extrapolations = 0
         self.linear_fallbacks = 0
 

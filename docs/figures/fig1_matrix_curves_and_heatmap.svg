@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="470" viewBox="0 0 1240 470" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1240" height="470" fill="#FFFFFF"/>
+<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">Primary 4x5 RTX 4090 Calibration Matrix (MAE = 0.2731 pp, MaxAE = 2.0436 pp)</text>
+<text x="36" y="54" font-size="12" fill="#475569">Solid lines = Live SGLang 1.0.0 Server (Qwen3-0.6B)   |   Dashed lines with hollow markers = Pure-CPU Closed-Loop HiSim</text>
+<rect x="86" y="86" width="515" height="290" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<line x1="86" y1="347.0" x2="601" y2="347.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="351.0" font-size="11" fill="#475569" text-anchor="end">30%</text>
+<line x1="86" y1="289.0" x2="601" y2="289.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="293.0" font-size="11" fill="#475569" text-anchor="end">40%</text>
+<line x1="86" y1="231.0" x2="601" y2="231.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="235.0" font-size="11" fill="#475569" text-anchor="end">50%</text>
+<line x1="86" y1="173.0" x2="601" y2="173.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="177.0" font-size="11" fill="#475569" text-anchor="end">60%</text>
+<line x1="86" y1="115.0" x2="601" y2="115.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="76" y="119.0" font-size="11" fill="#475569" text-anchor="end">70%</text>
+<line x1="107.6" y1="86" x2="107.6" y2="376" stroke="#E2E8F0" stroke-width="1"/>
+<text x="107.6" y="394" font-size="11" fill="#475569" text-anchor="middle">28K</text>
+<line x1="225.5" y1="86" x2="225.5" y2="376" stroke="#E2E8F0" stroke-width="1"/>
+<text x="225.5" y="394" font-size="11" fill="#475569" text-anchor="middle">44K</text>
+<line x1="343.5" y1="86" x2="343.5" y2="376" stroke="#E2E8F0" stroke-width="1"/>
+<text x="343.5" y="394" font-size="11" fill="#475569" text-anchor="middle">60K</text>
+<line x1="461.5" y1="86" x2="461.5" y2="376" stroke="#E2E8F0" stroke-width="1"/>
+<text x="461.5" y="394" font-size="11" fill="#475569" text-anchor="middle">76K</text>
+<line x1="579.4" y1="86" x2="579.4" y2="376" stroke="#E2E8F0" stroke-width="1"/>
+<text x="579.4" y="394" font-size="11" fill="#475569" text-anchor="middle">92K</text>
+<text x="343.5" y="418" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">KV Cache Capacity (tokens, page_size=16)</text>
+<text x="28" y="231.0" font-size="12" font-weight="600" fill="#334155" text-anchor="middle" transform="rotate(-90 28 231.0)">Token-Weighted Cache Hit Rate (%)</text>
+<polyline fill="none" stroke="#0284C7" stroke-width="2.4" points="107.6,331.7 225.5,237.2 343.5,185.0 461.5,145.1 579.4,110.3"/>
+<polyline fill="none" stroke="#0284C7" stroke-width="2.0" stroke-dasharray="6,4" points="107.6,331.7 225.5,231.5 343.5,183.8 461.5,146.5 579.4,112.3"/>
+<circle cx="107.6" cy="331.7" r="3.8" fill="#0284C7"/>
+<circle cx="225.5" cy="237.2" r="3.8" fill="#0284C7"/>
+<circle cx="343.5" cy="185.0" r="3.8" fill="#0284C7"/>
+<circle cx="461.5" cy="145.1" r="3.8" fill="#0284C7"/>
+<circle cx="579.4" cy="110.3" r="3.8" fill="#0284C7"/>
+<circle cx="107.6" cy="331.7" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<circle cx="225.5" cy="231.5" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<circle cx="343.5" cy="183.8" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<circle cx="461.5" cy="146.5" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<circle cx="579.4" cy="112.3" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<polyline fill="none" stroke="#0D9488" stroke-width="2.4" points="107.6,329.9 225.5,223.3 343.5,170.0 461.5,144.3 579.4,109.8"/>
+<polyline fill="none" stroke="#0D9488" stroke-width="2.0" stroke-dasharray="6,4" points="107.6,328.7 225.5,223.4 343.5,169.7 461.5,144.3 579.4,110.4"/>
+<circle cx="107.6" cy="329.9" r="3.8" fill="#0D9488"/>
+<circle cx="225.5" cy="223.3" r="3.8" fill="#0D9488"/>
+<circle cx="343.5" cy="170.0" r="3.8" fill="#0D9488"/>
+<circle cx="461.5" cy="144.3" r="3.8" fill="#0D9488"/>
+<circle cx="579.4" cy="109.8" r="3.8" fill="#0D9488"/>
+<circle cx="107.6" cy="328.7" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<circle cx="225.5" cy="223.4" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<circle cx="343.5" cy="169.7" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<circle cx="461.5" cy="144.3" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<circle cx="579.4" cy="110.4" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<polyline fill="none" stroke="#D97706" stroke-width="2.4" points="107.6,330.7 225.5,235.3 343.5,185.1 461.5,149.3 579.4,110.5"/>
+<polyline fill="none" stroke="#D97706" stroke-width="2.0" stroke-dasharray="6,4" points="107.6,330.7 225.5,229.9 343.5,184.8 461.5,149.3 579.4,111.2"/>
+<circle cx="107.6" cy="330.7" r="3.8" fill="#D97706"/>
+<circle cx="225.5" cy="235.3" r="3.8" fill="#D97706"/>
+<circle cx="343.5" cy="185.1" r="3.8" fill="#D97706"/>
+<circle cx="461.5" cy="149.3" r="3.8" fill="#D97706"/>
+<circle cx="579.4" cy="110.5" r="3.8" fill="#D97706"/>
+<circle cx="107.6" cy="330.7" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<circle cx="225.5" cy="229.9" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<circle cx="343.5" cy="184.8" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<circle cx="461.5" cy="149.3" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<circle cx="579.4" cy="111.2" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<polyline fill="none" stroke="#7C3AED" stroke-width="2.4" points="107.6,330.0 225.5,223.2 343.5,186.0 461.5,150.4 579.4,115.2"/>
+<polyline fill="none" stroke="#7C3AED" stroke-width="2.0" stroke-dasharray="6,4" points="107.6,329.2 225.5,235.1 343.5,185.9 461.5,150.4 579.4,115.2"/>
+<circle cx="107.6" cy="330.0" r="3.8" fill="#7C3AED"/>
+<circle cx="225.5" cy="223.2" r="3.8" fill="#7C3AED"/>
+<circle cx="343.5" cy="186.0" r="3.8" fill="#7C3AED"/>
+<circle cx="461.5" cy="150.4" r="3.8" fill="#7C3AED"/>
+<circle cx="579.4" cy="115.2" r="3.8" fill="#7C3AED"/>
+<circle cx="107.6" cy="329.2" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<circle cx="225.5" cy="235.1" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<circle cx="343.5" cy="185.9" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<circle cx="461.5" cy="150.4" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<circle cx="579.4" cy="115.2" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<line x1="100" y1="438" x2="122" y2="438" stroke="#0284C7" stroke-width="2.6"/>
+<circle cx="111" cy="438" r="3.4" fill="#0284C7"/>
+<text x="128" y="442" font-size="11" font-weight="600" fill="#1E293B">LRU (0.36pp)</text>
+<line x1="224" y1="438" x2="246" y2="438" stroke="#0D9488" stroke-width="2.6"/>
+<circle cx="235" cy="438" r="3.4" fill="#0D9488"/>
+<text x="252" y="442" font-size="11" font-weight="600" fill="#1E293B">SLRU (0.07pp)</text>
+<line x1="348" y1="438" x2="370" y2="438" stroke="#D97706" stroke-width="2.6"/>
+<circle cx="359" cy="438" r="3.4" fill="#D97706"/>
+<text x="376" y="442" font-size="11" font-weight="600" fill="#1E293B">TLRU (0.22pp)</text>
+<line x1="472" y1="438" x2="494" y2="438" stroke="#7C3AED" stroke-width="2.6"/>
+<circle cx="483" cy="438" r="3.4" fill="#7C3AED"/>
+<text x="500" y="442" font-size="11" font-weight="600" fill="#1E293B">Priority (0.44pp)</text>
+<text x="700" y="76" font-size="13" font-weight="700" fill="#0F172A">Signed Error Heatmap (Sim - Server, pp)</text>
+<text x="748.0" y="378" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">28,672</text>
+<text x="844.0" y="378" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">45,056</text>
+<text x="940.0" y="378" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">61,440</text>
+<text x="1036.0" y="378" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">77,824</text>
+<text x="1132.0" y="378" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">94,208</text>
+<text x="688" y="124.0" font-size="12" font-weight="700" fill="#1E293B" text-anchor="end">LRU</text>
+<rect x="700" y="86" width="93" height="65" rx="6" fill="rgb(248,250,252)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="746.5" y="124.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.000 pp</text>
+<rect x="796" y="86" width="93" height="65" rx="6" fill="rgb(138,187,201)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="842.5" y="124.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.988 pp</text>
+<rect x="892" y="86" width="93" height="65" rx="6" fill="rgb(225,237,241)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="938.5" y="124.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.208 pp</text>
+<rect x="988" y="86" width="93" height="65" rx="6" fill="rgb(241,224,226)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1034.5" y="124.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">-0.247 pp</text>
+<rect x="1084" y="86" width="93" height="65" rx="6" fill="rgb(238,214,216)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1130.5" y="124.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">-0.339 pp</text>
+<text x="688" y="192.0" font-size="12" font-weight="700" fill="#1E293B" text-anchor="end">SLRU</text>
+<rect x="700" y="154" width="93" height="65" rx="6" fill="rgb(226,237,242)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="746.5" y="192.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.198 pp</text>
+<rect x="796" y="154" width="93" height="65" rx="6" fill="rgb(248,249,251)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="842.5" y="192.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">-0.010 pp</text>
+<rect x="892" y="154" width="93" height="65" rx="6" fill="rgb(242,247,249)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="938.5" y="192.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.049 pp</text>
+<rect x="988" y="154" width="93" height="65" rx="6" fill="rgb(248,250,252)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1034.5" y="192.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.000 pp</text>
+<rect x="1084" y="154" width="93" height="65" rx="6" fill="rgb(245,239,241)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1130.5" y="192.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">-0.106 pp</text>
+<text x="688" y="260.0" font-size="12" font-weight="700" fill="#1E293B" text-anchor="end">TLRU</text>
+<rect x="700" y="222" width="93" height="65" rx="6" fill="rgb(248,250,252)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="746.5" y="260.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.000 pp</text>
+<rect x="796" y="222" width="93" height="65" rx="6" fill="rgb(143,190,204)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="842.5" y="260.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.941 pp</text>
+<rect x="892" y="222" width="93" height="65" rx="6" fill="rgb(241,246,249)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="938.5" y="260.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.064 pp</text>
+<rect x="988" y="222" width="93" height="65" rx="6" fill="rgb(248,250,252)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1034.5" y="260.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.000 pp</text>
+<rect x="1084" y="222" width="93" height="65" rx="6" fill="rgb(245,238,240)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1130.5" y="260.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">-0.111 pp</text>
+<text x="688" y="328.0" font-size="12" font-weight="700" fill="#1E293B" text-anchor="end">Priority</text>
+<rect x="700" y="290" width="93" height="65" rx="6" fill="rgb(233,241,245)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="746.5" y="328.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.138 pp</text>
+<rect x="796" y="290" width="93" height="65" rx="6" fill="rgb(187,34,34)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="842.5" y="328.0" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">-2.044 pp</text>
+<rect x="892" y="290" width="93" height="65" rx="6" fill="rgb(246,249,251)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="938.5" y="328.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.015 pp</text>
+<rect x="988" y="290" width="93" height="65" rx="6" fill="rgb(248,250,252)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1034.5" y="328.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">+0.000 pp</text>
+<rect x="1084" y="290" width="93" height="65" rx="6" fill="rgb(248,250,252)" stroke="#E2E8F0" stroke-width="1"/>
+<text x="1130.5" y="328.0" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">-0.002 pp</text>
+<text x="940.0" y="402" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">KV Cache Capacity (tokens)</text>
+<text x="700" y="424" font-size="11" fill="#64748B">Blue = Simulator over-predicts hit rate   |   Red = Simulator under-predicts hit rate</text>
+</svg>

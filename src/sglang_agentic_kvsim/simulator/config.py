@@ -52,6 +52,7 @@ class SimulationConfig(BaseModel):
     disable_overlap_schedule: bool = True
     enable_session_radix_cache: bool = False
     output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY
+    strict_exact_output: bool = False
     ignore_cpu_overhead: bool = True
     record_cache_diagnostics: bool = True
     predictor: PredictorConfig = Field(default_factory=PredictorConfig)

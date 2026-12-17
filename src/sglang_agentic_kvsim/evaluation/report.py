@@ -115,7 +115,13 @@ def render_markdown_report(
                 [
                     f"### {name}",
                     "",
-                    f"First divergence {first.turn_id if first else 'N/A'}",
+                    (
+                        f"First divergence {first.turn_id if first else 'N/A'} | "
+                        f"Request-level abs diff {report.request_level_abs_diff_pp:.4f} pp "
+                        f"(net {report.net_signed_diff_pp:+.4f} pp, "
+                        f"cancellation gap {report.cancellation_gap_pp:.4f} pp, "
+                        f"divergent {report.divergent_turn_count}/{report.total_matched_turns})"
+                    ),
                     "",
                     f"Completion order flipped {report.completion_order_flipped}, active request delta {report.active_requests_delta}",
                     "",

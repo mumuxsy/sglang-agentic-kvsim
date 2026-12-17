@@ -117,13 +117,17 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
     args, effective = _server_args(config)
     publish(args, role="scheduler", ranks=SpawnRanks(world_rank=0, gpu_id=0))
     dispatcher = ClosedLoopAgenticEngine(
-        dataset, DeterministicBlockTokenCodec.from_metadata(dataset.metadata), config.output_mode
+        dataset,
+        DeterministicBlockTokenCodec.from_metadata(dataset.metadata),
+        config.output_mode,
+        strict_exact_output=config.strict_exact_output,
     )
     active: dict[str, _Request] = {}
     order = []
     records = {}
     evicted = 0
     clock = StateManager.get_global_clock
+    scheduler_holder: list = [None]
 
     def init_ipc(self, port_args):
         self.load_snapshot_writer = self.recv_from_tokenizer = None
@@ -169,15 +173,33 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
 
     def forward(cls, batch, *args, **kwargs):
         result = init_new(batch, *args, **kwargs)
-        result.output_steps = [(req.rid, len(req.output_ids)) for req in batch.reqs]
+        result.output_reqs = list(batch.reqs)
         return result
 
+    def _in_flight_tokens(rid: str) -> int:
+        sched = scheduler_holder[0]
+        queue = getattr(sched, "result_queue", None) if sched is not None else None
+        if not queue:
+            return 0
+        pending = 0
+        for prev_batch, _ in queue:
+            is_ext = bool(getattr(prev_batch.forward_mode, "is_extend", lambda: False)())
+            chunked = getattr(prev_batch, "chunked_req", None) if is_ext else None
+            chunked_rid = chunked.rid if chunked is not None else None
+            if rid != chunked_rid and any(r.rid == rid for r in prev_batch.reqs):
+                pending += 1
+        return pending
+
     def sample(self, logits, forward_batch):
-        return torch.tensor(
-            [dispatcher.expected_output_token(rid, i) for rid, i in forward_batch.output_steps],
-            dtype=torch.int64,
-            device=self.device,
-        )
+        tokens = [
+            dispatcher.expected_output_token(
+                req.rid, len(req.output_ids) + _in_flight_tokens(req.rid)
+            )
+            if req.rid in active
+            else 0
+            for req in forward_batch.output_reqs
+        ]
+        return torch.tensor(tokens, dtype=torch.int64, device=self.device)
 
     original_evict = UnifiedRadixCache._evict
 
@@ -239,6 +261,7 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
     Scheduler.process_batch_result = process
     Scheduler.on_idle = idle
     scheduler = Scheduler(args, PortArgs.init_new(args))
+    scheduler_holder[0] = scheduler
     try:
         scheduler.run_event_loop()
     finally:

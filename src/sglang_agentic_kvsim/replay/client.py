@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import heapq
 import json
 import struct
 import time
@@ -44,6 +45,8 @@ class ReplayConfig:
     scrape_metrics: bool = True
     gauge_poll_interval_s: float | None = None
     temperature: float = 0.0
+    record_output_token_ids: bool = False
+    deterministic_dispatch: bool = True
 
     def __post_init__(self) -> None:
         if self.backend not in ("sglang_generate", "openai_chat"):
@@ -131,27 +134,96 @@ class ClosedLoopReplayer:
                     await asyncio.sleep(interval)
                     await sample()
 
-            async def replay_session(session: AgenticSession) -> None:
+            release_heap: list[tuple[float, int, int, asyncio.Event]] = []
+            release_wake = asyncio.Event()
+            finish_times: dict[str, float] = {}
+            precomputed: dict[str, tuple[list[int], str, int | None]] = {}
+            if codec is not None:
+                for session in dataset.sessions:
+                    prev_ids: list[int] | None = None
+                    for turn in session.turns:
+                        try:
+                            ids = codec.materialize_turn_input_ids(session, turn)
+                        except ValueError:
+                            prev_ids = None
+                            continue
+                        lcp_val = (
+                            longest_common_prefix_len(prev_ids, ids)
+                            if prev_ids is not None
+                            else None
+                        )
+                        precomputed[turn.turn_id] = (ids, token_ids_sha256(ids), lcp_val)
+                        prev_ids = ids
+
+            async def release_coordinator() -> None:
+                while True:
+                    while release_heap:
+                        ready_at, _, _, gate = release_heap[0]
+                        now_rel = time.perf_counter() - start
+                        if ready_at <= now_rel + 1e-4:
+                            heapq.heappop(release_heap)
+                            gate.set()
+                            await asyncio.sleep(0)
+                        else:
+                            release_wake.clear()
+                            try:
+                                await asyncio.wait_for(
+                                    release_wake.wait(), timeout=ready_at - now_rel
+                                )
+                            except TimeoutError:
+                                pass
+                    release_wake.clear()
+                    await release_wake.wait()
+
+            async def wait_ready(ready_at_s: float, session_idx: int, turn_idx: int) -> None:
+                if not cfg.deterministic_dispatch:
+                    delay = start + ready_at_s - time.perf_counter()
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+                    return
+                gate = asyncio.Event()
+                heapq.heappush(release_heap, (ready_at_s, session_idx, turn_idx, gate))
+                release_wake.set()
+                await gate.wait()
+
+            async def replay_session(session_idx: int, session: AgenticSession) -> None:
                 history = []
                 previous = None
                 if session.spawn_after_turn_id is None:
-                    await asyncio.sleep(
-                        max(0, start + session.arrival_time_s - time.perf_counter())
-                    )
+                    base_ready = session.arrival_time_s
                 else:
                     await done[session.spawn_after_turn_id].wait()
-                    await asyncio.sleep(session.spawn_delay_s)
+                    base_ready = (
+                        finish_times.get(session.spawn_after_turn_id, time.perf_counter() - start)
+                        + session.spawn_delay_s
+                    )
                 for turn in session.turns:
                     for parent in dependencies[turn.turn_id]:
                         await done[parent].wait()
-                    if turn.turn_index and turn.think_time_s > 0:
-                        await asyncio.sleep(turn.think_time_s)
+                        parent_fin = finish_times.get(parent)
+                        if parent_fin is not None and parent_fin > base_ready:
+                            base_ready = parent_fin
+                    if (turn.turn_index or turn.wait_for_session_ids) and turn.think_time_s > 0:
+                        base_ready += turn.think_time_s
+                    logical_ready = base_ready
+                    await wait_ready(logical_ready, session_idx, turn.turn_index)
                     async with limit:
                         record = await self._request(
-                            http, session, turn, previous, codec, history, server.model_path, start
+                            http,
+                            session,
+                            turn,
+                            previous,
+                            codec,
+                            history,
+                            server.model_path,
+                            start,
+                            logical_ready_time_s=logical_ready,
+                            precomputed=precomputed.get(turn.turn_id),
                         )
                     previous = turn if record.input_sha256 else None
                     records.append(record)
+                    finish_times[turn.turn_id] = record.finish_time_s
+                    base_ready = record.finish_time_s
                     done[turn.turn_id].set()
 
             before = await sample() if cfg.scrape_metrics else None
@@ -162,9 +234,16 @@ class ClosedLoopReplayer:
                     if cfg.scrape_metrics and cfg.gauge_poll_interval_s
                     else None
                 )
+                coordinator = (
+                    group.create_task(release_coordinator())
+                    if cfg.deterministic_dispatch
+                    else None
+                )
                 async with asyncio.TaskGroup() as sessions:
-                    for session in dataset.sessions:
-                        sessions.create_task(replay_session(session))
+                    for idx, session in enumerate(dataset.sessions):
+                        sessions.create_task(replay_session(idx, session))
+                if coordinator:
+                    coordinator.cancel()
                 if polling:
                     polling.cancel()
             duration = time.perf_counter() - start
@@ -207,6 +286,9 @@ class ClosedLoopReplayer:
         history: list[dict[str, str]],
         model_path: str,
         start: float,
+        *,
+        logical_ready_time_s: float | None = None,
+        precomputed: tuple[list[int], str, int | None] | None = None,
     ) -> RequestExecutionRecord:
         cfg = self.config
         priority = turn.priority if turn.priority is not None else session.priority
@@ -217,12 +299,15 @@ class ClosedLoopReplayer:
         try:
             payload: dict[str, Any]
             if codec is not None:
-                ids = codec.materialize_turn_input_ids(session, turn)
-                input_hash = token_ids_sha256(ids)
-                if previous is not None:
-                    lcp = longest_common_prefix_len(
-                        codec.materialize_turn_input_ids(session, previous), ids
-                    )
+                if precomputed is not None:
+                    ids, input_hash, lcp = precomputed
+                else:
+                    ids = codec.materialize_turn_input_ids(session, turn)
+                    input_hash = token_ids_sha256(ids)
+                    if previous is not None:
+                        lcp = longest_common_prefix_len(
+                            codec.materialize_turn_input_ids(session, previous), ids
+                        )
                 path = "/generate"
                 payload = {
                     "input_ids": ids,
@@ -232,7 +317,6 @@ class ClosedLoopReplayer:
                         "temperature": cfg.temperature,
                     },
                 }
-                del ids
             else:
                 if not turn.messages:
                     raise ValueError("Chat requests require messages")
@@ -258,16 +342,23 @@ class ClosedLoopReplayer:
                 cached = usage.get("cached_tokens", 0)
                 output_ids = data.get("output_ids", usage.get("output_ids"))
                 output_hash = token_ids_sha256(output_ids) if output_ids is not None else None
+                recorded_ids = (
+                    [int(t) for t in output_ids]
+                    if cfg.record_output_token_ids and output_ids is not None
+                    else None
+                )
             else:
                 usage = data["usage"]
                 cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
                 assistant = data["choices"][0]["message"]["content"]
                 output_hash = _text_hash(assistant)
+                recorded_ids = None
             result = {
                 "prompt_tokens": int(usage["prompt_tokens"]),
                 "completion_tokens": int(usage["completion_tokens"]),
                 "cached_tokens": int(cached),
                 "output_sha256": output_hash,
+                "output_token_ids": recorded_ids,
             }
         except (
             aiohttp.ClientError,
@@ -300,6 +391,7 @@ class ClosedLoopReplayer:
             turn_index=turn.turn_index,
             role=session.role,
             priority=priority,
+            logical_ready_time_s=logical_ready_time_s,
             submit_time_s=submitted - start,
             finish_time_s=finished - start,
             e2e_latency_s=finished - submitted,

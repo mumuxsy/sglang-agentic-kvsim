@@ -210,3 +210,52 @@ def build_synthetic_reconciliation_dataset(*, block_size: int = 64) -> AgenticTr
         ),
         sessions=[main, left, right, pressure],
     )
+
+
+def build_exact_output_dataset(
+    dataset: AgenticTraceDataset,
+    recorded_outputs_by_turn: dict[str, list[int]],
+    *,
+    dataset_name: str | None = None,
+    chain_history: bool = True,
+) -> AgenticTraceDataset:
+    codec = DeterministicBlockTokenCodec.from_metadata(dataset.metadata)
+    sessions: list[AgenticSession] = []
+    for session in dataset.sessions:
+        new_turns: list[AgenticTurn] = []
+        prior_prefix: list[int] | None = None
+        for turn in session.turns:
+            if turn.turn_id not in recorded_outputs_by_turn:
+                raise ValueError(f"Missing recorded output_token_ids for turn {turn.turn_id}")
+            recorded = [int(t) for t in recorded_outputs_by_turn[turn.turn_id]]
+            if len(recorded) != turn.output_len:
+                raise ValueError(
+                    f"Recorded output length mismatch for {turn.turn_id}: "
+                    f"expected {turn.output_len}, got {len(recorded)}"
+                )
+            base_ids = codec.materialize_turn_input_ids(session, turn)
+            if chain_history and prior_prefix is not None:
+                delta_len = max(dataset.metadata.block_size, len(base_ids) - len(prior_prefix))
+                delta_ids = base_ids[-delta_len:] if delta_len <= len(base_ids) else base_ids
+                input_ids = prior_prefix + delta_ids
+            else:
+                input_ids = base_ids
+            new_turns.append(
+                turn.model_copy(
+                    update={
+                        "input_len": len(input_ids),
+                        "input_token_ids": input_ids,
+                        "hash_ids": [],
+                        "recorded_output_token_ids": recorded,
+                    }
+                )
+            )
+            prior_prefix = input_ids + recorded
+        sessions.append(session.model_copy(update={"turns": new_turns}))
+    meta = dataset.metadata.model_copy(
+        update={
+            "dataset_name": dataset_name or f"{dataset.metadata.dataset_name}-exact-output",
+            "extra": {**dataset.metadata.extra, "exact_output_chained": chain_history},
+        }
+    )
+    return AgenticTraceDataset(metadata=meta, sessions=sessions)

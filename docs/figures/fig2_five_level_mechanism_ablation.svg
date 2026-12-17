@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="495" viewBox="0 0 1240 495" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1240" height="495" fill="#FFFFFF"/>
+<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">Controlled Mechanism Ablation: Why Classical MRC Fails and Closed-Loop Calibrated HiSim Succeeds</text>
+<text x="36" y="54" font-size="12" fill="#475569">Left: Five-level controlled LRU decomposition (same weka_eval_matrix stream)   |   Right: Full 4-policy x 5-capacity (20-cell) ablation ladder</text>
+<text x="36" y="84" font-size="13" font-weight="700" fill="#0F172A">A. Five-Level LRU Error Decomposition (MAE, pp)</text>
+<text x="238" y="116" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">L1: Exact Mattson MRC (arrival)</text>
+<rect x="250" y="101" width="315" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="250" y="101" width="286.8" height="24" rx="4" fill="#94A3B8"/>
+<text x="544.8" y="117" font-size="11.5" font-weight="700" fill="#0F172A">29.14 pp</text>
+<text x="238" y="174" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">L2: SHARDS Sampling (R=0.10)</text>
+<rect x="250" y="159" width="315" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="250" y="159" width="285.3" height="24" rx="4" fill="#64748B"/>
+<text x="543.3" y="175" font-size="11.5" font-weight="700" fill="#0F172A">28.99 pp</text>
+<text x="250" y="196" font-size="10.5" fill="#64748B">vs L1: 0.15 pp</text>
+<text x="238" y="232" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">L3: Oracle-Order Serial LRU</text>
+<rect x="250" y="217" width="315" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="250" y="217" width="45.4" height="24" rx="4" fill="#F59E0B"/>
+<text x="303.4" y="233" font-size="11.5" font-weight="700" fill="#0F172A">4.61 pp</text>
+<text x="250" y="254" font-size="10.5" fill="#64748B">concurrent pinning gap</text>
+<text x="238" y="290" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">L4: HiSim Linear (uncalibrated)</text>
+<rect x="250" y="275" width="315" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="250" y="275" width="23.3" height="24" rx="4" fill="#EA580C"/>
+<text x="281.3" y="291" font-size="11.5" font-weight="700" fill="#0F172A">2.36 pp</text>
+<text x="250" y="312" font-size="10.5" fill="#64748B">FAILS 2.0 pp gate</text>
+<text x="238" y="348" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">L5: HiSim Calibrated ML</text>
+<rect x="250" y="333" width="315" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="250" y="333" width="4.0" height="24" rx="4" fill="#0D9488"/>
+<text x="262.0" y="349" font-size="11.5" font-weight="700" fill="#0F172A">0.36 pp</text>
+<text x="250" y="370" font-size="10.5" fill="#64748B">PASS + EXCELLENCE</text>
+<line x1="269.7" y1="92" x2="269.7" y2="370" stroke="#DC2626" stroke-width="1.3" stroke-dasharray="4,3"/>
+<line x1="259.8" y1="92" x2="259.8" y2="370" stroke="#059669" stroke-width="1.3" stroke-dasharray="4,3"/>
+<text x="665" y="84" font-size="13" font-weight="700" fill="#0F172A">B. Full 20-Cell Matrix Ablation (MAE zoomed to 0-3 pp)</text>
+<text x="838" y="122" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">Tier 1: Serial Page-LRU</text>
+<rect x="850" y="107" width="275" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="850" y="107" width="275.0" height="24" rx="4" fill="#94A3B8"/>
+<text x="1115" y="123" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="end">28.84 pp (off-scale)</text>
+<text x="850" y="146" font-size="10.5" fill="#475569">MaxAE = 50.97 pp   |   FAIL</text>
+<text x="838" y="198" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">Tier 2: HiSim Linear</text>
+<rect x="850" y="183" width="275" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="850" y="183" width="175.9" height="24" rx="4" fill="#EA580C"/>
+<text x="1033.9" y="199" font-size="11.5" font-weight="700" fill="#0F172A">1.9188 pp</text>
+<text x="850" y="222" font-size="10.5" fill="#475569">MaxAE = 5.23 pp   |   FAIL (MaxAE>5)</text>
+<text x="838" y="274" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">Tier 3: HiSim Replay-kNN (k=5)</text>
+<rect x="850" y="259" width="275" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="850" y="259" width="81.7" height="24" rx="4" fill="#0284C7"/>
+<text x="939.7" y="275" font-size="11.5" font-weight="700" fill="#0F172A">0.8912 pp</text>
+<text x="850" y="298" font-size="10.5" fill="#475569">MaxAE = 2.36 pp   |   PASS + EXC</text>
+<text x="838" y="350" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">Tier 4: HiSim Calibrated ML</text>
+<rect x="850" y="335" width="275" height="24" rx="4" fill="#F1F5F9"/>
+<rect x="850" y="335" width="25.0" height="24" rx="4" fill="#0D9488"/>
+<text x="883.0" y="351" font-size="11.5" font-weight="700" fill="#0F172A">0.2731 pp</text>
+<text x="850" y="374" font-size="10.5" fill="#475569">MaxAE = 2.04 pp   |   PASS + STRETCH</text>
+<line x1="877.5" y1="96" x2="877.5" y2="392" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="877.5" y="406" font-size="10.5" font-weight="600" fill="#7C3AED" text-anchor="middle">0.3 pp</text>
+<line x1="941.7" y1="96" x2="941.7" y2="392" stroke="#059669" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="941.7" y="406" font-size="10.5" font-weight="600" fill="#059669" text-anchor="middle">Exc 1.0 pp</text>
+<line x1="1033.3" y1="96" x2="1033.3" y2="392" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="1033.3" y="406" font-size="10.5" font-weight="600" fill="#DC2626" text-anchor="middle">Gate 2.0 pp</text>
+<text x="250" y="396" font-size="10.5" fill="#64748B">Dashed vertical lines: Green = 1.0 pp Excellence, Red = 2.0 pp Gate</text>
+</svg>
