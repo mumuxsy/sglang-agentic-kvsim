@@ -57,8 +57,8 @@
     "overlap_off": true
   },
   "findings": {
-    "collector_active_vs_normal_main0_inflation_pct": 28.09,
-    "sim_vs_collector_active_main0_diff_ms": 1.0,
+    "collector_active_vs_normal_main0_inflation_pct": 28.11,
+    "sim_vs_collector_active_main0_diff_ms": 1.26,
     "default_overlap_cg_vs_eager_off_hit_shift_pp": 3.6542,
     "default_overlap_cg_preemption_mechanism": "With decode/prefill CUDA graphs and overlap scheduling enabled, main0 (960 prompt / 23 output tokens) completes at 0.101s before e465 (17,472 prompt tokens) arrives at 0.150s. Without CUDA graphs, main0 is preempted by e465 chunked prefills and completes at 1.652s (2.116s under active collector double-sync). Crossing the 0.150s preemption boundary spawns main0 child subagents 1.55s earlier and shifts the closed-loop eviction schedule by +3.6542 pp."
   }

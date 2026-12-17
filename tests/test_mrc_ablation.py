@@ -10,7 +10,15 @@ from sglang_agentic_kvsim.evaluation import (
     run_naive_serial_lru_baseline,
     run_ordered_serial_lru_baseline,
 )
-from sglang_agentic_kvsim.trace import build_synthetic_reconciliation_dataset, load_dataset
+from sglang_agentic_kvsim.trace import (
+    AgenticSession,
+    AgenticTraceDataset,
+    AgenticTurn,
+    SessionRole,
+    TraceMetadata,
+    build_synthetic_reconciliation_dataset,
+    load_dataset,
+)
 
 
 def test_exact_mattson_mrc_matches_serial_lru_bit_for_bit():
@@ -53,3 +61,24 @@ def test_ordered_serial_lru_matches_exact_mrc_under_custom_order():
     )
     mrc = compute_exact_lru_mrc(ds, [2048], page_size=16, turn_order=turn_order)
     assert mrc[0].hit_rate == pytest.approx(ordered_sum.token_weighted_hit_rate, abs=1e-12)
+
+
+def test_shards_rate_one_matches_exact_on_non_page_aligned_prompt():
+    toks = list(range(100, 117))
+    s = AgenticSession(
+        session_id="s0",
+        trace_id="t0",
+        scope_id="t0",
+        role=SessionRole.MAIN,
+        arrival_time_s=0.0,
+        turns=[
+            AgenticTurn(turn_id="t0", turn_index=0, input_len=17, output_len=1, input_token_ids=toks),
+            AgenticTurn(turn_id="t1", turn_index=1, input_len=17, output_len=1, input_token_ids=toks),
+        ],
+    )
+    ds = AgenticTraceDataset(metadata=TraceMetadata(dataset_name="unaligned"), sessions=[s])
+    exact = compute_exact_lru_mrc(ds, [64], page_size=16)[0]
+    shards = compute_shards_mrc(ds, [64], page_size=16, sampling_rate=1.0).points[0]
+    assert exact.cached_tokens == 16
+    assert shards.cached_tokens == 16
+    assert shards.hit_rate == pytest.approx(exact.hit_rate, abs=1e-12)

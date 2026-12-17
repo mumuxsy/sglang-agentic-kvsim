@@ -144,15 +144,16 @@ class ClosedLoopReplayer:
                     for turn in session.turns:
                         try:
                             ids = codec.materialize_turn_input_ids(session, turn)
-                        except ValueError:
+                            sha = token_ids_sha256(ids)
+                            lcp_val = (
+                                longest_common_prefix_len(prev_ids, ids)
+                                if prev_ids is not None
+                                else None
+                            )
+                        except (ValueError, struct.error):
                             prev_ids = None
                             continue
-                        lcp_val = (
-                            longest_common_prefix_len(prev_ids, ids)
-                            if prev_ids is not None
-                            else None
-                        )
-                        precomputed[turn.turn_id] = (ids, token_ids_sha256(ids), lcp_val)
+                        precomputed[turn.turn_id] = (ids, sha, lcp_val)
                         prev_ids = ids
 
             async def release_coordinator() -> None:

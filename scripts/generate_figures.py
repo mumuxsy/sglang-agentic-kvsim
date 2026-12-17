@@ -414,8 +414,8 @@ def main() -> int:
         )
         suites.append(
             {
-                "label": "Qwen3-0.6B Default Overlap+CG (All 12c, 3x Mean)",
-                "sub": "45K cliff live server itself swings 3.22-5.35 pp across repeats",
+                "label": "Qwen3-0.6B Default Overlap+CG (12c, 45K 3x Mean)",
+                "sub": "45K cliff: lru/slru/prio swing 3.22-5.35 pp (tlru 0.00 pp); 8c single run",
                 "mae_pp": ov["matrix_12cell_repeat_mean_mae_pp"],
                 "max_ae_pp": ov["matrix_12cell_repeat_mean_max_ae_pp"],
                 "badge": "45K CLIFF",

@@ -49,6 +49,7 @@ MATRIX_REPORTS = {
     "weka_v3_long_decode (192-tok OOD, 4x3, zero retrain)": "v3_long_decode_4x3_report.json",
     "weka_v3_compaction_branch (20.8% rollback, 4x3, zero retrain)": "v3_compaction_branch_4x3_report.json",
     "Qwen3-1.7B Second Model (weka_eval_matrix, 4x3)": "v3_qwen3_1_7b_matrix_4x3_report.json",
+    "Qwen3-1.7B Second Model (weka_eval_heldout, 4x3)": "v3_qwen3_1_7b_4x3_report.json",
     "Default Overlap + CUDA Graph (weka_eval_heldout, 4x3)": "v3_default_overlap_cg_4x3_report.json",
 }
 
@@ -1015,7 +1016,7 @@ def build_demo() -> gr.Blocks:
                 ds_selector = gr.Dropdown(
                     choices=matrix_choices + SPECIAL_VIEWS,
                     value=default_choice,
-                    label="Verified RTX 4090 Ground Truth Suite (100 Live Cells)",
+                    label="Verified RTX 4090 Ground Truth Suite (97 Policy/Config Cells + MRC)",
                 )
                 with gr.Row():
                     curve_plot = gr.Plot(value=init_curve, show_label=False)

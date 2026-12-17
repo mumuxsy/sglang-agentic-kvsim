@@ -179,6 +179,7 @@ def compute_shards_mrc(
 
     sampled_events: list[tuple[bool, bytes]] = []
     total_prompt = 0
+    total_prompt_aligned = 0
     sampled_prompt_pages = 0
     sampled_reqs = 0
     for session, turn_idx in ordered:
@@ -189,6 +190,7 @@ def compute_shards_mrc(
             output = codec.synthesize_non_colliding_output_ids(turn.turn_id, turn.output_len)
         total_prompt += len(prompt)
         prompt_pages = len(prompt) // page_size
+        total_prompt_aligned += prompt_pages * page_size
         keys = _page_keys_for_tokens(prompt + output, page_size)
         req_hit_any = False
         for page_idx, key in enumerate(keys):
@@ -219,20 +221,19 @@ def compute_shards_mrc(
                 if est_dist <= page_caps[ci]:
                     hits_by_cap[ci] += 1
 
-    points = [
-        MrcCapacityPoint(
-            max_total_tokens=cap,
-            page_capacity=pcap,
-            hit_rate=hits_by_cap[i] / sampled_prompt_pages if sampled_prompt_pages else 0.0,
-            total_prompt_tokens=total_prompt,
-            cached_tokens=round(
-                (hits_by_cap[i] / sampled_prompt_pages) * total_prompt
-                if sampled_prompt_pages
-                else 0.0
-            ),
+    points = []
+    for i, (cap, pcap) in enumerate(zip(sorted_caps, page_caps, strict=True)):
+        page_hit_ratio = hits_by_cap[i] / sampled_prompt_pages if sampled_prompt_pages else 0.0
+        est_cached = page_hit_ratio * total_prompt_aligned
+        points.append(
+            MrcCapacityPoint(
+                max_total_tokens=cap,
+                page_capacity=pcap,
+                hit_rate=est_cached / total_prompt if total_prompt else 0.0,
+                total_prompt_tokens=total_prompt,
+                cached_tokens=round(est_cached),
+            )
         )
-        for i, (cap, pcap) in enumerate(zip(sorted_caps, page_caps, strict=True))
-    ]
     return ShardsMrcResult(
         sampling_rate=sampling_rate,
         sample_threshold=threshold,

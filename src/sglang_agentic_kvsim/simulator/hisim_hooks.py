@@ -178,11 +178,18 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
 
     def _in_flight_tokens(rid: str) -> int:
         sched = scheduler_holder[0]
-        queue = getattr(sched, "result_queue", None) if sched is not None else None
-        if not queue:
+        if sched is None:
             return 0
+        inflight_steps = getattr(sched, "inflight_steps", None)
+        if inflight_steps:
+            batches = [getattr(step, "batch", None) for step in inflight_steps]
+        else:
+            queue = getattr(sched, "result_queue", None)
+            batches = [item[0] for item in queue] if queue else []
         pending = 0
-        for prev_batch, _ in queue:
+        for prev_batch in batches:
+            if prev_batch is None:
+                continue
             is_ext = bool(getattr(prev_batch.forward_mode, "is_extend", lambda: False)())
             chunked = getattr(prev_batch, "chunked_req", None) if is_ext else None
             chunked_rid = chunked.rid if chunked is not None else None
