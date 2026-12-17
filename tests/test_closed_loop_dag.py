@@ -204,3 +204,61 @@ def test_real_latency_artifact_boundary_continuity():
         t_after = model.predict_ms(is_extend, after)
         assert t_after >= t_before
         assert t_after - t_before < 5.0
+
+
+def test_one_tick_waiting_queue_causality_prevents_priority_teleportation():
+    import importlib.util
+
+    from sglang_agentic_kvsim.simulator import (
+        EvictionPolicy,
+        PredictorConfig,
+        PredictorKind,
+        SimulationConfig,
+        run_closed_loop_simulation,
+    )
+    from sglang_agentic_kvsim.trace import TraceMetadata
+
+    cfg_dir = Path(__file__).resolve().parents[1] / "configs/models/qwen3_0_6b"
+    if not cfg_dir.is_dir():
+        pytest.skip("Missing offline model config fixture")
+    if importlib.util.find_spec("sglang_simulator") is None:
+        pytest.skip("sglang_simulator not installed")
+
+    s_high = AgenticSession(
+        session_id="high",
+        trace_id="t1",
+        scope_id="t1",
+        arrival_time_s=0.0,
+        priority=2,
+        turns=[
+            AgenticTurn(turn_id="high:0", turn_index=0, input_len=256, output_len=4, hash_ids=[1, 2, 3, 4]),
+            AgenticTurn(turn_id="high:1", turn_index=1, input_len=256, output_len=4, think_time_s=0.0, hash_ids=[1, 2, 3, 5]),
+        ],
+    )
+    s_low = AgenticSession(
+        session_id="low",
+        trace_id="t2",
+        scope_id="t2",
+        arrival_time_s=0.001,
+        priority=0,
+        turns=[
+            AgenticTurn(turn_id="low:0", turn_index=0, input_len=256, output_len=4, hash_ids=[10, 11, 12, 13]),
+        ],
+    )
+    ds = AgenticTraceDataset(metadata=TraceMetadata(dataset_name="causality_test"), sessions=[s_high, s_low])
+    sim_cfg = SimulationConfig(
+        model_path=str(cfg_dir),
+        eviction_policy=EvictionPolicy.PRIORITY,
+        max_total_tokens=400,
+        page_size=16,
+        chunked_prefill_size=256,
+        max_running_requests=1,
+        schedule_policy="fcfs",
+        enable_priority_scheduling=True,
+        send_priority=True,
+        predictor=PredictorConfig(kind=PredictorKind.LINEAR),
+    )
+    recs, summary = run_closed_loop_simulation(ds, sim_cfg)
+    assert summary.num_failed == 0
+    by_id = {r.turn_id: r for r in recs}
+    assert by_id["low:0"].queue_end_time_s < by_id["high:1"].queue_end_time_s

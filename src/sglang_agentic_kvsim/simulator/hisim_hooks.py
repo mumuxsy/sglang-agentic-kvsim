@@ -221,7 +221,8 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
                 records[req.rid] = state.finish(req, now)
                 del active[req.rid]
                 request_stats_manager.stats.pop(req.rid, None)
-                dispatcher.on_turn_finished(req.rid, now)
+                release_now = now + 1e-6 if self.waiting_queue else now
+                dispatcher.on_turn_finished(req.rid, release_now)
         if not dispatcher.has_pending_work():
             self.gracefully_exit = True
 
