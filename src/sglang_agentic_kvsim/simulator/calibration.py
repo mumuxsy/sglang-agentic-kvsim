@@ -127,17 +127,27 @@ def _detect_sglang_version() -> str:
         return "unknown"
 
 
-def estimate_client_dispatch_gap_ms(records: list[Any]) -> dict[str, float | int]:
-    ready_recs = [
-        r for r in records if getattr(r, "success", False) and r.logical_ready_time_s is not None
-    ]
-    ready_recs.sort(key=lambda r: (float(r.logical_ready_time_s), float(r.submit_time_s)))
+def estimate_client_dispatch_gap_ms(
+    records: list[Any] | list[list[Any]],
+) -> dict[str, float | int]:
+    if records and isinstance(records[0], list):
+        pass_groups: list[list[Any]] = records
+    else:
+        pass_groups = [records]
+
     gaps_ms: list[float] = []
-    for prev, curr in pairwise(ready_recs):
-        if abs(float(curr.logical_ready_time_s) - float(prev.logical_ready_time_s)) <= 0.002:
-            gap = (float(curr.submit_time_s) - float(prev.submit_time_s)) * 1000.0
-            if 0.0 <= gap < 50.0:
-                gaps_ms.append(gap)
+    for group in pass_groups:
+        ready_recs = [
+            r
+            for r in group
+            if getattr(r, "success", False) and r.logical_ready_time_s is not None
+        ]
+        ready_recs.sort(key=lambda r: (float(r.logical_ready_time_s), float(r.submit_time_s)))
+        for prev, curr in pairwise(ready_recs):
+            if abs(float(curr.logical_ready_time_s) - float(prev.logical_ready_time_s)) <= 0.002:
+                gap = (float(curr.submit_time_s) - float(prev.submit_time_s)) * 1000.0
+                if 0.0 <= gap < 50.0:
+                    gaps_ms.append(gap)
     if not gaps_ms:
         return {"median_ms": 0.0, "p90_ms": 0.0, "sample_pairs": 0}
     gaps_sorted = sorted(gaps_ms)
@@ -393,7 +403,7 @@ def calibrate_server_latency(
     max_outlier_ratio: float = 4.0,
 ) -> dict[str, Any]:
     all_steps: list[dict] = []
-    all_records: list[Any] = []
+    pass_records: list[list[Any]] = []
     pass_stats: dict[str, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(prefix="kvsim_collect_") as tmp:
         tmp_dir = Path(tmp)
@@ -411,7 +421,7 @@ def calibrate_server_latency(
                 work_dir=tmp_dir,
             )
             all_steps.extend(steps)
-            all_records.extend(recs)
+            pass_records.append(list(recs))
             if cstats:
                 pass_stats[str(cap)] = cstats
 
@@ -424,7 +434,7 @@ def calibrate_server_latency(
     clean_steps, outliers_excluded = _filter_cold_start_outliers(all_steps, max_outlier_ratio)
     val_metrics = _evaluate_random_split(all_steps, max_outlier_ratio)
     holdout_metrics = _evaluate_run_holdout(all_steps, max_outlier_ratio)
-    dispatch_gap = estimate_client_dispatch_gap_ms(all_records)
+    dispatch_gap = estimate_client_dispatch_gap_ms(pass_records)
     env_metadata = {
         "model_name": Path(model_path).name,
         "gpu_name": _detect_gpu_name(),

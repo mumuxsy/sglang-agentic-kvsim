@@ -473,13 +473,13 @@ def build_fig5_collector_regret_and_ttft(
     els.append(f'<text x="{p2x+16}" y="{p2y+26}" font-size="13" font-weight="700" fill="#0F172A">B. Policy Regret Across 23 Groups (92 Runs)</text>')
     els.append(
         f'<text x="{p2x+16}" y="{p2y+44}" font-size="11" fill="#64748B">'
-        f'CPU sweep {comp["speedup_vs_gpu_sweep"]:.1f}x faster than GPU (0 GPU used)</text>'
+        f'CPU scan {comp["speedup_vs_gpu_sweep"]:.1f}x faster; hybrid verifies 41/92 (~2.0x)</text>'
     )
 
     reg_rows = [
         ("Always-LRU Default", ra["mean_always_lru_regret_pp"], ra["max_always_lru_regret_pp"], "#94A3B8", "baseline default"),
-        ("Nominal HiSim Policy", ra["mean_sim_regret_pp"], ra["max_sim_regret_pp"], "#0284C7", f'-{ra["regret_reduction_pct"]:.1f}% vs LRU | 20/23 near-opt'),
-        ("Risk-Flagged HiSim (±5%)", ra["risk_adjusted_mean_regret_pp"], ra["risk_adjusted_max_regret_pp"], "#0D9488", f'-{(1.0 - ra["risk_adjusted_mean_regret_pp"]/ra["mean_always_lru_regret_pp"])*100:.1f}% vs LRU | max {ra["risk_adjusted_max_regret_pp"]:.2f} pp'),
+        ("Pure-CPU Direct HiSim", ra["mean_sim_regret_pp"], ra["max_sim_regret_pp"], "#0284C7", f'-{ra["regret_reduction_pct"]:.1f}% vs LRU | 0 GPU | 25.8x faster'),
+        ("Hybrid Risk-Flagged (±5%)", ra["risk_adjusted_mean_regret_pp"], ra["risk_adjusted_max_regret_pp"], "#0D9488", f'-{(1.0 - ra["risk_adjusted_mean_regret_pp"]/ra["mean_always_lru_regret_pp"])*100:.1f}% vs LRU | 41/92 GPU verify (~2.0x)'),
     ]
     r2x, r2y, r2w = p2x + 16, p2y + 72, 265
     for i, (lbl, mean_r, max_r, col, sub) in enumerate(reg_rows):
@@ -496,7 +496,7 @@ def build_fig5_collector_regret_and_ttft(
     els.append(f'<text x="{p3x+16}" y="{p3y+26}" font-size="13" font-weight="700" fill="#0F172A">C. Live RTX 4090 SSE A/B (slru vs lru)</text>')
     els.append(
         f'<text x="{p3x+16}" y="{p3y+44}" font-size="11" fill="#64748B">'
-        f'kvsim recommend chose slru in 37.1s ({ab["decision_speedup_vs_gpu_sweep"]:.1f}x faster)</text>'
+        f'kvsim recommend chose SLRU in 37.1s (~{ab["decision_speedup_vs_gpu_sweep"]:.1f}x est.)</text>'
     )
 
     ab_rows = [

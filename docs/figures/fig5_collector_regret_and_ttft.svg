@@ -22,25 +22,25 @@
 <text x="52" y="370" font-size="10.5" fill="#475569">0 syncs | +0.05% early bias | native CG</text>
 <rect x="444" y="84" width="396" height="326" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
 <text x="460" y="110" font-size="13" font-weight="700" fill="#0F172A">B. Policy Regret Across 23 Groups (92 Runs)</text>
-<text x="460" y="128" font-size="11" fill="#64748B">CPU sweep 25.8x faster than GPU (0 GPU used)</text>
+<text x="460" y="128" font-size="11" fill="#64748B">CPU scan 25.8x faster; hybrid verifies 41/92 (~2.0x)</text>
 <text x="460" y="170" font-size="12" font-weight="700" fill="#1E293B">Always-LRU Default</text>
 <rect x="460" y="178" width="265" height="22" rx="4" fill="#E2E8F0"/>
 <rect x="460" y="178" width="228.7" height="22" rx="4" fill="#94A3B8"/>
 <text x="735" y="194" font-size="12" font-weight="700" fill="#94A3B8">1.165 pp</text>
 <text x="460" y="214" font-size="10.5" fill="#475569">baseline default</text>
-<text x="460" y="248" font-size="12" font-weight="700" fill="#1E293B">Nominal HiSim Policy</text>
+<text x="460" y="248" font-size="12" font-weight="700" fill="#1E293B">Pure-CPU Direct HiSim</text>
 <rect x="460" y="256" width="265" height="22" rx="4" fill="#E2E8F0"/>
 <rect x="460" y="256" width="82.8" height="22" rx="4" fill="#0284C7"/>
 <text x="735" y="272" font-size="12" font-weight="700" fill="#0284C7">0.422 pp</text>
-<text x="460" y="292" font-size="10.5" fill="#475569">-63.8% vs LRU | 20/23 near-opt</text>
-<text x="460" y="326" font-size="12" font-weight="700" fill="#1E293B">Risk-Flagged HiSim (±5%)</text>
+<text x="460" y="292" font-size="10.5" fill="#475569">-63.8% vs LRU | 0 GPU | 25.8x faster</text>
+<text x="460" y="326" font-size="12" font-weight="700" fill="#1E293B">Hybrid Risk-Flagged (±5%)</text>
 <rect x="460" y="334" width="265" height="22" rx="4" fill="#E2E8F0"/>
 <rect x="460" y="334" width="18.3" height="22" rx="4" fill="#0D9488"/>
 <text x="735" y="350" font-size="12" font-weight="700" fill="#0D9488">0.093 pp</text>
-<text x="460" y="370" font-size="10.5" fill="#475569">-92.0% vs LRU | max 1.12 pp</text>
+<text x="460" y="370" font-size="10.5" fill="#475569">-92.0% vs LRU | 41/92 GPU verify (~2.0x)</text>
 <rect x="866" y="84" width="378" height="326" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
 <text x="882" y="110" font-size="13" font-weight="700" fill="#0F172A">C. Live RTX 4090 SSE A/B (slru vs lru)</text>
-<text x="882" y="128" font-size="11" fill="#64748B">kvsim recommend chose slru in 37.1s (19.8x faster)</text>
+<text x="882" y="128" font-size="11" fill="#64748B">kvsim recommend chose SLRU in 37.1s (~19.8x est.)</text>
 <rect x="882" y="156" width="346" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
 <text x="894" y="175" font-size="12" font-weight="700" fill="#0F172A">Cache Hit Rate</text>
 <text x="894" y="192" font-size="10.5" fill="#475569">57.54% -&gt; 60.13%</text>

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import importlib
 import importlib.metadata
+import importlib.util
 import platform
 import shutil
 import subprocess
@@ -13,15 +13,13 @@ from sglang_agentic_kvsim.presets import BUILTIN_SAMPLES, list_presets, resolve_
 
 def _check_module(import_name: str, dist_name: str | None = None) -> dict[str, Any]:
     pkg = dist_name or import_name
-    try:
-        importlib.import_module(import_name)
+    if importlib.util.find_spec(import_name) is not None:
         try:
             ver = importlib.metadata.version(pkg)
         except importlib.metadata.PackageNotFoundError:
             ver = "installed"
         return {"installed": True, "version": ver}
-    except ImportError:
-        return {"installed": False, "version": None}
+    return {"installed": False, "version": None}
 
 
 def _detect_gpu() -> dict[str, Any]:

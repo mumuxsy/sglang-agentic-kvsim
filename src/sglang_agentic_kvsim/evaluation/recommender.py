@@ -20,7 +20,7 @@ from .metrics import MatrixCellResult
 DEFAULT_POLICY_CONFIGS: dict[str, dict[str, Any] | None] = {
     "lru": None,
     "slru": {"protected_threshold": 2},
-    "tlru": {"threshold": 8192, "next_prompt_estimate": 2048},
+    "tlru": {"threshold": 6144, "next_prompt_estimate": 1024},
     "priority": None,
 }
 
@@ -236,6 +236,7 @@ def recommend_policies_for_dataset(
     schedule_policy: str = "fcfs",
     enable_priority_scheduling: bool = False,
     disable_overlap_schedule: bool = True,
+    client_dispatch_gap_ms: float = 0.0,
     uncertainty_margin_pp: float = 0.5,
     cliff_swing_threshold_pp: float = 1.0,
     target_hit_rates: Sequence[float] = (0.5, 0.7, 0.85),
@@ -265,6 +266,7 @@ def recommend_policies_for_dataset(
                     enable_priority_scheduling=enable_priority_scheduling,
                     send_priority=(pol == "priority" or enable_priority_scheduling),
                     disable_overlap_schedule=disable_overlap_schedule,
+                    client_dispatch_gap_ms=client_dispatch_gap_ms,
                     record_cache_diagnostics=False,
                     predictor=scaled_pred,
                 )

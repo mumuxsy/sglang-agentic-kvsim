@@ -1,5 +1,5 @@
 diff --git a/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/collect.py b/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/collect.py
-index 267ac0f5..107c740e 100644
+index 267ac0f5..a897b931 100644
 --- a/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/collect.py
 +++ b/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/collect.py
 @@ -6,6 +6,8 @@ from pathlib import Path
@@ -21,8 +21,8 @@ index 267ac0f5..107c740e 100644
 +        default=os.getenv(COLLECTOR_MODE_ENV, "sync"),
 +        help=(
 +            "Step timing backend: sync (host device synchronize, requires "
-+            "--disable-overlap-schedule), cuda_event (non-blocking CUDA events, "
-+            "supports overlap schedule), or metadata_only."
++            "--disable-overlap-schedule), cuda_event (non-blocking CUDA events "
++            "inside worker forward stream, supports overlap schedule), or metadata_only."
 +        ),
 +    )
      ServerArgs.add_cli_args(parser.add_argument_group("sglang"))
@@ -42,10 +42,10 @@ index 267ac0f5..107c740e 100644
  
      print(f"SGLang Simulator baseline collection directory: {output_dir}")
 diff --git a/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/hooks.py b/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/hooks.py
-index 41c7484c..f2210f8e 100644
+index 41c7484c..61a38c5b 100644
 --- a/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/hooks.py
 +++ b/tools/sglang-simulator/src/sglang_simulator/tools/collect_baseline/hooks.py
-@@ -17,6 +17,45 @@ from sglang_simulator.hook.class_hook_entry import is_class_hook_matched
+@@ -17,6 +17,49 @@ from sglang_simulator.hook.class_hook_entry import is_class_hook_matched
  logger = logging.getLogger(__name__)
  
  COLLECTION_OUTPUT_DIR_ENV = "SGLANG_SIMULATOR_COLLECTION_DIR"
@@ -75,9 +75,13 @@ index 41c7484c..f2210f8e 100644
 +
 +        return torch.cuda.Event(enable_timing=True)
 +
-+    def prewarm(self) -> None:
++    def prewarm(self, stream: Any | None = None) -> None:
 +        while len(self._free) < self._initial_size:
-+            self._free.append((self._event_factory(), self._event_factory()))
++            start_ev, end_ev = self._event_factory(), self._event_factory()
++            if stream is not None:
++                start_ev.record(stream)
++                end_ev.record(stream)
++            self._free.append((start_ev, end_ev))
 +            self.allocated_pairs += 1
 +
 +    def acquire(self) -> tuple[Any, Any]:
@@ -91,33 +95,37 @@ index 41c7484c..f2210f8e 100644
  
  
  @dataclass
-@@ -43,16 +82,60 @@ class RequestRecord:
+@@ -43,16 +86,62 @@ class RequestRecord:
  @dataclass
  class CollectionState:
      active: bool = False
 +    collector_mode: str = "sync"
      requests: dict[str, RequestRecord] = field(default_factory=dict)
      schedule_batches: list[dict[str, Any]] = field(default_factory=list)
+-
+-    def start(self) -> None:
 +    pending_events: list[tuple[dict[str, Any], Any, Any]] = field(default_factory=list)
++    active_step_row: dict[str, Any] | None = None
 +    event_pool: AsyncEventPool | None = None
 +    sync_calls_during_active: int = 0
 +    events_harvested_async: int = 0
 +    events_dropped: int = 0
- 
-     def start(self) -> None:
++
++    def start(self, stream: Any | None = None) -> None:
          if self.active:
              raise RuntimeError("baseline collection is already active")
 +        self.collector_mode = get_collector_mode()
          self.requests.clear()
          self.schedule_batches.clear()
 +        self.pending_events.clear()
++        self.active_step_row = None
 +        self.sync_calls_during_active = 0
 +        self.events_harvested_async = 0
 +        self.events_dropped = 0
 +        if self.collector_mode == "cuda_event":
 +            if self.event_pool is None:
 +                self.event_pool = AsyncEventPool(initial_size=64)
-+            self.event_pool.prewarm()
++            self.event_pool.prewarm(stream=stream)
          self.active = True
  
 +    def harvest_ready_events(self) -> int:
@@ -126,7 +134,7 @@ index 41c7484c..f2210f8e 100644
 +        for row, start_ev, end_ev in self.pending_events:
 +            if end_ev.query():
 +                elapsed_ms = float(start_ev.elapsed_time(end_ev))
-+                row["gpu_elapsed_ms"] = elapsed_ms
++                row["gpu_forward_ms"] = elapsed_ms
 +                row["iter_latency"] = elapsed_ms / 1000.0
 +                if self.event_pool is not None:
 +                    self.event_pool.release((start_ev, end_ev))
@@ -143,7 +151,7 @@ index 41c7484c..f2210f8e 100644
 +        for row, start_ev, end_ev in self.pending_events:
 +            end_ev.synchronize()
 +            elapsed_ms = float(start_ev.elapsed_time(end_ev))
-+            row["gpu_elapsed_ms"] = elapsed_ms
++            row["gpu_forward_ms"] = elapsed_ms
 +            row["iter_latency"] = elapsed_ms / 1000.0
 +            if self.event_pool is not None:
 +                self.event_pool.release((start_ev, end_ev))
@@ -152,7 +160,7 @@ index 41c7484c..f2210f8e 100644
      def get_request(self, rid: str) -> RequestRecord:
          record = self.requests.get(rid)
          if record is None:
-@@ -63,6 +146,12 @@ class CollectionState:
+@@ -63,6 +152,12 @@ class CollectionState:
      def stop_and_export(self) -> list[Path]:
          if not self.active:
              raise RuntimeError("baseline collection is not active")
@@ -165,7 +173,48 @@ index 41c7484c..f2210f8e 100644
          output_dir = os.getenv(COLLECTION_OUTPUT_DIR_ENV)
          if not output_dir:
              raise RuntimeError(
-@@ -350,11 +439,66 @@ class SchedulerCollectionHook(BaseHook):
+@@ -287,6 +382,40 @@ class TokenizerManagerCollectionHook(BaseHook):
+         target._send_batch_request = send_batch
+ 
+ 
++def _wrap_model_worker_once(scheduler: Any) -> None:
++    worker = getattr(scheduler, "model_worker", None)
++    if worker is None or getattr(worker, "_sglang_sim_async_wrapped", False):
++        return
++    original_forward = worker.forward_batch_generation
++
++    @wraps(original_forward)
++    def wrapped_forward(*args: Any, **kwargs: Any) -> Any:
++        row = COLLECTION_STATE.active_step_row
++        if row is None or COLLECTION_STATE.collector_mode != "cuda_event":
++            return original_forward(*args, **kwargs)
++        import torch
++
++        if COLLECTION_STATE.event_pool is None:
++            COLLECTION_STATE.event_pool = AsyncEventPool(initial_size=64)
++            COLLECTION_STATE.event_pool.prewarm()
++        stream = torch.cuda.current_stream() if torch.cuda.is_available() else None
++        start_ev, end_ev = COLLECTION_STATE.event_pool.acquire()
++        if stream is not None:
++            start_ev.record(stream)
++        else:
++            start_ev.record()
++        out = original_forward(*args, **kwargs)
++        if stream is not None:
++            end_ev.record(stream)
++        else:
++            end_ev.record()
++        COLLECTION_STATE.pending_events.append((row, start_ev, end_ev))
++        return out
++
++    worker.forward_batch_generation = wrapped_forward
++    worker._sglang_sim_async_wrapped = True
++
++
+ class SchedulerCollectionHook(BaseHook):
+     HOOK_CLASS_NAME = "Scheduler"
+     HOOK_MODULE_NAME = "sglang.srt.managers.scheduler"
+@@ -350,11 +479,60 @@ class SchedulerCollectionHook(BaseHook):
                  ],
              }
  
@@ -175,7 +224,7 @@ index 41c7484c..f2210f8e 100644
 -            _synchronize_device()
 -            end = time.perf_counter()
 +            mode = COLLECTION_STATE.collector_mode
-+            overlap_enabled = not getattr(
++            enable_overlap = not getattr(
 +                getattr(self, "server_args", None), "disable_overlap_schedule", True
 +            )
 +            if mode == "sync":
@@ -193,8 +242,8 @@ index 41c7484c..f2210f8e 100644
 +                    wall_end_timestamp=end,
 +                    wall_elapsed_ms=(end - start) * 1000.0,
 +                    iter_latency=end - start,
-+                    timing_source="sync",
-+                    overlap_enabled=overlap_enabled,
++                    collector_mode="sync",
++                    enable_overlap=enable_overlap,
 +                )
 +            elif mode == "metadata_only":
 +                start = time.perf_counter()
@@ -207,37 +256,31 @@ index 41c7484c..f2210f8e 100644
 +                    wall_end_timestamp=end,
 +                    wall_elapsed_ms=(end - start) * 1000.0,
 +                    iter_latency=end - start,
-+                    timing_source="metadata_only",
-+                    overlap_enabled=overlap_enabled,
++                    collector_mode="metadata_only",
++                    enable_overlap=enable_overlap,
 +                )
 +            else:
-+                import torch
-+
++                _wrap_model_worker_once(self)
 +                COLLECTION_STATE.harvest_ready_events()
-+                if COLLECTION_STATE.event_pool is None:
-+                    COLLECTION_STATE.event_pool = AsyncEventPool(initial_size=64)
-+                    COLLECTION_STATE.event_pool.prewarm()
-+                start_ev, end_ev = COLLECTION_STATE.event_pool.acquire()
-+                stream = torch.cuda.current_stream()
++                row.update(collector_mode="cuda_event", enable_overlap=enable_overlap)
++                COLLECTION_STATE.active_step_row = row
 +                wall_start = time.perf_counter()
-+                start_ev.record(stream)
-+                result = original_run(self, batch, *args, **kwargs)
-+                end_ev.record(stream)
-+                wall_end = time.perf_counter()
++                try:
++                    result = original_run(self, batch, *args, **kwargs)
++                finally:
++                    wall_end = time.perf_counter()
++                    COLLECTION_STATE.active_step_row = None
 +                row.update(
 +                    start_timestamp=wall_start,
 +                    end_timestamp=wall_end,
 +                    wall_start_timestamp=wall_start,
 +                    wall_end_timestamp=wall_end,
 +                    wall_elapsed_ms=(wall_end - wall_start) * 1000.0,
-+                    timing_source="cuda_event",
-+                    overlap_enabled=overlap_enabled,
 +                )
-+                COLLECTION_STATE.pending_events.append((row, start_ev, end_ev))
  
              parallel = get_parallel()
              if parallel.attn_dp_enabled:
-@@ -369,9 +513,6 @@ class SchedulerCollectionHook(BaseHook):
+@@ -369,9 +547,6 @@ class SchedulerCollectionHook(BaseHook):
                      pp_size=parallel.pp_size,
                  )
  
@@ -249,10 +292,10 @@ index 41c7484c..f2210f8e 100644
  
 diff --git a/tools/sglang-simulator/test/test_async_cuda_event_collector.py b/tools/sglang-simulator/test/test_async_cuda_event_collector.py
 new file mode 100644
-index 00000000..5fed52db
+index 00000000..08560fb6
 --- /dev/null
 +++ b/tools/sglang-simulator/test/test_async_cuda_event_collector.py
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,85 @@
 +import json
 +from pathlib import Path
 +from types import SimpleNamespace
@@ -267,9 +310,10 @@ index 00000000..5fed52db
 +        self._ready = ready
 +        self._elapsed_ms = elapsed_ms
 +        self.synced = False
++        self.recorded_streams = []
 +
 +    def record(self, stream=None) -> None:
-+        self.stream = stream
++        self.recorded_streams.append(stream)
 +
 +    def query(self) -> bool:
 +        return self._ready
@@ -282,26 +326,25 @@ index 00000000..5fed52db
 +        return other._elapsed_ms
 +
 +
-+def test_async_event_pool_prewarm_and_reuse() -> None:
-+    created = 0
++def test_async_event_pool_prewarm_records_on_stream_and_reuses() -> None:
++    created = []
 +
 +    def factory() -> _FakeEvent:
-+        nonlocal created
-+        created += 1
-+        return _FakeEvent()
++        ev = _FakeEvent()
++        created.append(ev)
++        return ev
 +
 +    pool = hooks.AsyncEventPool(initial_size=4, event_factory=factory)
-+    pool.prewarm()
++    pool.prewarm(stream="s0")
 +    assert pool.allocated_pairs == 4
-+    assert created == 8
++    assert len(created) == 8
++    assert all(ev.recorded_streams == ["s0"] for ev in created)
 +    pair = pool.acquire()
 +    pool.release(pair)
-+    pair2 = pool.acquire()
-+    assert pair2 == pair
-+    assert pool.allocated_pairs == 4
++    assert pool.acquire() == pair
 +
 +
-+def test_cuda_event_state_harvests_zero_sync_and_drains_on_stop(
++def test_worker_forward_hook_records_on_active_forward_stream_and_exports_aligned_keys(
 +    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 +) -> None:
 +    monkeypatch.setenv(hooks.COLLECTOR_MODE_ENV, "cuda_event")
@@ -311,33 +354,30 @@ index 00000000..5fed52db
 +    state = hooks.CollectionState(
 +        event_pool=hooks.AsyncEventPool(initial_size=2, event_factory=_FakeEvent)
 +    )
++    monkeypatch.setattr(hooks, "COLLECTION_STATE", state)
 +    state.start()
 +
-+    row1 = {"forward_mode": 1, "timing_source": "cuda_event", "overlap_enabled": True}
-+    s1, e1 = _FakeEvent(ready=True, elapsed_ms=14.25), _FakeEvent(ready=True, elapsed_ms=14.25)
-+    state.schedule_batches.append(row1)
-+    state.pending_events.append((row1, s1, e1))
++    class _FakeWorker:
++        def forward_batch_generation(self, batch):
++            return f"ok:{batch}"
 +
-+    row2 = {"forward_mode": 2, "timing_source": "cuda_event", "overlap_enabled": True}
-+    s2, e2 = _FakeEvent(ready=False, elapsed_ms=9.5), _FakeEvent(ready=False, elapsed_ms=9.5)
-+    state.schedule_batches.append(row2)
-+    state.pending_events.append((row2, s2, e2))
++    sched = SimpleNamespace(model_worker=_FakeWorker())
++    hooks._wrap_model_worker_once(sched)
++    row = {"forward_mode": 2, "collector_mode": "cuda_event", "enable_overlap": True}
++    state.schedule_batches.append(row)
++    state.active_step_row = row
++    assert sched.model_worker.forward_batch_generation("b0") == "ok:b0"
++    state.active_step_row = None
 +
-+    harvested = state.harvest_ready_events()
-+    assert harvested == 1
++    assert len(state.pending_events) == 1
++    assert state.harvest_ready_events() == 1
 +    assert state.sync_calls_during_active == 0
-+    assert state.events_harvested_async == 1
-+    assert not e1.synced
-+    assert not e2.synced
 +
 +    paths = state.stop_and_export()
-+    assert e2.synced
 +    sched_path = next(p for p in paths if p.name.endswith(".schedule_batch.jsonl"))
 +    rows = [json.loads(line) for line in sched_path.read_text(encoding="utf-8").splitlines()]
-+    assert len(rows) == 2
-+    assert rows[0]["gpu_elapsed_ms"] == pytest.approx(14.25)
-+    assert rows[0]["iter_latency"] == pytest.approx(0.01425)
-+    assert rows[1]["gpu_elapsed_ms"] == pytest.approx(9.5)
-+    assert rows[1]["iter_latency"] == pytest.approx(0.0095)
++    assert rows[0]["gpu_forward_ms"] == pytest.approx(12.5)
++    assert rows[0]["iter_latency"] == pytest.approx(0.0125)
++    assert rows[0]["collector_mode"] == "cuda_event"
++    assert rows[0]["enable_overlap"] is True
 +    assert rows[0]["sync_calls_during_active"] == 0
-+    assert rows[0]["events_harvested_async"] == 1

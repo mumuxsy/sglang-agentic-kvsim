@@ -43,7 +43,7 @@
 
 ## 30 秒零门槛上手
 
-核心包采用轻量纯 Python 打包（构建后的 wheel 不到 500 KB），内置了 4 套常用模型与硬件预设（`qwen3-0.6b-rtx4090`、`qwen3-0.6b-rtx4090-overlap-cg`、`qwen3-1.7b-rtx4090`、`qwen3-256k-cpu`）以及 3 份微型样例轨迹（`sample:weka-mini`、`sample:swebench-mini`、`sample:synthetic`）。安装完成后，在任意目录都能直接运行，不需要克隆仓库或手工指定配置文件路径。
+核心包采用轻量纯 Python 打包（构建后的 wheel 不到 600 KB），内置了 5 套常用模型与硬件预设（`qwen3-0.6b-rtx4090`、`qwen3-0.6b-rtx4090-sync`、`qwen3-0.6b-rtx4090-overlap-cg`、`qwen3-1.7b-rtx4090`、`qwen3-256k-cpu`）以及 3 份微型样例轨迹（`sample:weka-mini`、`sample:swebench-mini`、`sample:synthetic`）。安装完成后，在任意目录都能直接运行，不需要克隆仓库或手工指定配置文件路径。
 
 ### 1. 基础安装（无需 GPU，立即可跑环境自检、轨迹统计与 MRC 消融）
 
@@ -84,7 +84,8 @@ kvsim recommend \
 ### 3. 在自己的真实 GPU 与业务日志上使用
 
 ```bash
-# 把任意 OpenAI / LMCache / SWE-bench 文本对话日志转为标准多轮轨迹（需 pip install ".[text]"）
+# 把标准追加式 OpenAI / LMCache / SWE-bench 文本对话日志转为规范化多轮轨迹（需 pip install ".[text]"）
+# 注：非严格追加的历史改写与截断轮次会自动清除不一致的 chat messages，保证 /generate 与仿真 token 序列一致
 kvsim convert-text-traces \
   --input /path/to/chat_traces.jsonl \
   --output /tmp/my_agentic_trace.jsonl.gz \
@@ -100,7 +101,7 @@ kvsim calibrate-server \
   --enable-cuda-graph \
   --output /tmp/my_model_latency.json
 
-# 开启 L1 显存 + L2 内存 HiCache 联合仿真
+# 开启 L1 显存 + L2 内存 HiCache 联合仿真（附本机 RTX 4090 实测折算 PCIe 带宽参数）
 kvsim simulate \
   --preset qwen3-0.6b-rtx4090 \
   --dataset sample:weka-mini \
@@ -108,43 +109,51 @@ kvsim simulate \
   --max-total-tokens 28672 \
   --enable-hierarchical-cache \
   --hicache-ratio 2.0 \
-  --hicache-write-policy write_through
+  --hicache-write-policy write_through \
+  --memory-read-bw-gb 15.691043 \
+  --memory-write-bw-gb 15.479978 \
+  --client-dispatch-gap-ms 0
 ```
 
 需要核对本地安装环境是否完整时，直接执行 `bash scripts/verify_clean_install.sh` 即可在全新临时虚拟环境中完成端到端自检。
 
 ---
 
-## 全景真机验证结果（单机 RTX 4090 累计 164 次真机实测）
+## 全景真机验证结果（单机 RTX 4090 累计 164 项真机验证记录，含 129 个策略/配置矩阵格）
 
-全部对照实验均在单台 Linux 工作站（RTX 4090 Laptop GPU 16 GiB、93 GiB 内存、SGLang 1.0.0）上完成。校准集与所有评测切分按原始轨迹索引严格互不相交隔离（完整 SHA-256 与索引清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。我们在 2 款不同规模模型（`Qwen3-0.6B`、`Qwen3-1.7B`）、2 套独立真实语料（AgentX Weka 块哈希轨迹与 SWE-bench OpenHands 真实文本轨迹）、4 种逐出策略、L1+L2 分层缓存、原生 overlap + CUDA Graph 调度、非默认调度与页大小配置以及端到端流式 TTFT 对照中，共完成了 **164 次真机验证**。
+全部对照实验均在单台 Linux 工作站（RTX 4090 Laptop GPU 16 GiB、93 GiB 内存、SGLang 1.0.0）上完成。校准集与所有评测切分按原始轨迹索引严格互不相交隔离（完整 SHA-256 与索引清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。全部 164 项真机验证记录可精确核对拆分为：92 个原有策略矩阵格 + 5 个跨配置场景 + 12 个冻结盲测格 + 12 个 SWE-bench 真实文本格 + 10 项 HiCache L1+L2 对照（8 格矩阵 + 2 项微门禁）+ 18 次采集器 A/B 实测 + 4 次流式 TTFT A/B 实测 + 3 组精确输出链式对账 + 4 项早期采集器探针 + 2 项 SWE-bench Chat 与官方基准实测 + 1 项 Weka 官方基准实测 + 1 项合成轨迹对账（策略遗憾审计复用既有 92 格矩阵，不重复计数）。
 
 ![跨语料、多模型、分层缓存与跨配置泛化全景](docs/figures/fig3_generalization_matrix.svg)
 
-### 1. 跨语料、多模型与分层缓存精度总表
+### 1. 跨语料、多模型与分层缓存精度总表（注明各自采用的固定预设与已知悬崖反例）
 
-| 验证套件 | 模型与执行模式 | 语料特征与规模 | 格数 | 校准方式 | MAE (pp) | MaxAE (pp) | 策略排序 / Top-1 | 门禁结果 |
-| --- | --- | --- | ---: | --- | ---: | ---: | --- | --- |
-| **L1+L2 HiCache 联合仿真** | `Qwen3-0.6B`, `ratio=2.0` | `weka_eval_heldout`（GPU+DRAM） | 8 | PCIe 实测 + 零重训 | **0.1916** | **0.4504** | **Spearman 1.00**（`slru→lru` 翻转精确命中） | **PASS + 优秀** |
-| **真实文本 SWE-bench 零样本** | `Qwen3-0.6B`, eager | 1.27M 真实 token, 7.8K 共享系统提示 | 12 | **Weka 校准零重训** | **0.3513** | **1.7846** | **3/3 Top-1 命中**（`priority`, 0.00 pp 遗憾） | **PASS + 优秀** |
-| **主校准矩阵 `weka_eval_matrix`** | `Qwen3-0.6B`, eager | 6 条未见轨迹, 163 轮, 2.59M tok | 20 | 仅校准集拟合 | **0.2731** | **2.0436** | 4/5 档精准匹配 | **PASS + 优秀** |
-| **留出泛化 `weka_eval_heldout`** | `Qwen3-0.6B`, eager | 4 条未见轨迹, 59 轮, 0.88M tok | 12 | 零重训复用 | **0.3197** | **0.6974** | 3/3 档近最优 | **PASS + 优秀** |
-| **冻结盲测集 `weka_v4_blind_eval`** | `Qwen3-0.6B`, eager | 5 条全新轨迹, 24.0% 上下文回退 | 12 | 零重训复用 | **0.6376** | **1.4630** | **3/3 Top-1 命中**（`slru`, 0.00 pp 遗憾） | **PASS + 优秀** |
-| **长解码 OOD `weka_v3_long_decode`** | `Qwen3-0.6B`, eager | 192 tok 输出（6 倍长度）, 32K ctx | 12 | 零重训复用 | **0.4308** | **1.1850** | 3/3 档稳定 | **PASS + 优秀** |
-| **高压缩分叉 `weka_v3_compaction_branch`** | `Qwen3-0.6B`, CUDA-Event | 20.8% 回退, 14.3% 分叉, 32K ctx | 12 | 零重训复用 | **0.7257** | **2.5600** | 较 sync 校准再降 0.06 pp | **PASS + 优秀** |
-| **第二模型 `Qwen3-1.7B`（3 倍参数）** | `Qwen3-1.7B`, CUDA-Event | `weka_eval_matrix` 163 轮 | 12 | `kvsim` 一键采集 | **0.7442** | **2.5205** | 较 sync 校准（1.39 pp）几乎腰斩 | **PASS + 优秀** |
-| **生产默认 Overlap + CUDA Graph（非悬崖）** | `Qwen3-0.6B`, 原生默认 | `weka_eval_heldout` 28K+64K | 8 | CUDA-Event 原生采集 | **0.0462** | **0.1890** | **6/8 格绝对误差 0.0000 pp** | **PASS + 优秀** |
-| **跨配置鲁棒性 (`lpm`/优先级/`page=1`)** | `Qwen3-0.6B`, eager | 5 组非默认调度/页配置 | 5 | 零重训复用 | **1.2861** | **2.9350** | `priority` 调度精确 0.0000 pp | **PASS 门禁** |
-| 生产默认 Overlap + CG（含 45K 悬崖） | `Qwen3-0.6B`, 原生默认 | 全 12 格（45K 真机自身波动 3.2–5.4 pp） | 12 | CUDA-Event 原生采集 | 1.3930 | 7.2724 | 敏感度检测自动标为 `UNCERTAIN` | 物理悬崖预警 |
+为保证完全透明，下表逐行标明对应内置预设（`sync` 对应 `qwen3-0.6b-rtx4090-sync`，`event` 对应默认 `qwen3-0.6b-rtx4090`，均使用 `client_dispatch_gap_ms=0`），并完整披露包含 45K 物理悬崖在内的全部实测结果与反例（同套 `event` 与 `sync` 预设在原有七套矩阵上的全量逐格对照见 [reports/causal_ablation_and_reeval.md](reports/causal_ablation_and_reeval.md)）：
+
+| 验证套件 | 模型与预设（`gap=0`） | 语料特征与规模 | 格数 | MAE (pp) | MaxAE (pp) | 策略排序 / Top-1 | 门禁结果 |
+| --- | --- | --- | ---: | ---: | ---: | --- | --- |
+| **L1+L2 HiCache 联合仿真** | `Qwen3-0.6B`, `event` + PCIe 实测 | `weka_eval_heldout`（GPU+DRAM, `ratio=2.0`） | 8 | **0.1916** | **0.4504** | **Spearman 1.00**（`slru→lru` 翻转精确命中） | **PASS + 优秀** |
+| **真实文本 SWE-bench 零样本** | `Qwen3-0.6B`, `event`（零重训） | 1.27M 真实 token, 7.8K 共享系统提示 | 12 | **0.3513** | **1.7846** | **3/3 Top-1 命中**（`priority`, 0.00 pp 遗憾） | **PASS + 优秀** |
+| **冻结盲测集 `weka_v4_blind_eval`** | `Qwen3-0.6B`, `event`（零重训） | 5 条全新轨迹, 24.0% 上下文回退 | 12 | **0.6376** | **1.4630** | **3/3 Top-1 命中**（`slru`, 0.00 pp 遗憾） | **PASS + 优秀** |
+| **主校准矩阵 `weka_eval_matrix`** | `Qwen3-0.6B`, `sync`（`event`: `0.8040`） | 6 条未见轨迹, 163 轮, 2.59M tok | 20 | **0.2731** | **2.0436** | 4/5 档精准匹配 | **PASS + 优秀** |
+| **留出泛化 `weka_eval_heldout`** | `Qwen3-0.6B`, `sync`（`event`: `2.1092`*） | 4 条未见轨迹, 59 轮, 0.88M tok | 12 | **0.3197** | **0.6974** | 3/3 档近最优（`event` 在 65K 悬崖处标为 `UNCERTAIN`） | **PASS + 优秀** |
+| **长解码 OOD `weka_v3_long_decode`** | `Qwen3-0.6B`, `sync`（`event`: `0.5492`） | 192 tok 输出（6 倍长度）, 32K ctx | 12 | **0.4308** | **1.1850** | 1/3 精确 Top-1（3/3 在 0.62 pp 内近最优） | **PASS + 优秀** |
+| **高压缩分叉 `weka_v3_compaction_branch`** | `Qwen3-0.6B`, `event`（`sync`: `0.7833`） | 20.8% 回退, 14.3% 分叉, 32K ctx | 12 | **0.7257** | **2.5604** | 零重训直接迁移 | **PASS + 优秀** |
+| **第二模型 `Qwen3-1.7B` 主矩阵** | `Qwen3-1.7B`, `event`（`sync`: `1.3939`） | `weka_eval_matrix` 163 轮 | 12 | **0.7442** | **2.5205** | 较 sync 校准误差几乎腰斩 | **PASS + 优秀** |
+| **生产默认 Overlap + CG（非悬崖）** | `Qwen3-0.6B`, `overlap-cg` | `weka_eval_heldout` 28K+64K | 8 | **0.0463** | **0.1889** | **6/8 格绝对误差 0.0000 pp** | **PASS + 优秀** |
+| **跨配置鲁棒性 (`lpm`/优先级/`page=1`)** | `Qwen3-0.6B`, `sync` & `event` 一致 | 5 组非默认调度/页配置 | 5 | **1.2861** | **2.9350** | `priority` 调度精确 0.0000 pp | **PASS 门禁** |
+| 生产默认 Overlap + CG（全 12 格含 45K 悬崖） | `Qwen3-0.6B`, `overlap-cg` | 45K 处真机自身 3 次幅宽 3.22–5.35 pp | 12 | 1.3930 | 7.2721 | 敏感度检测自动标为 `UNCERTAIN`（4 候选） | 物理悬崖反例 |
+| `Qwen3-1.7B` 留出集（59 轮 45K 悬崖） | `Qwen3-1.7B`, `event` & `sync` 一致 | 45K 处 `lru` 真机 3 次幅宽达 6.12 pp | 12 | 2.6995 | 7.2747 | 敏感度检测自动标为 `UNCERTAIN`（`priority, lru`） | 物理悬崖反例 |
+
+注：`*` 使用单一固定默认 `qwen3-0.6b-rtx4090`（`event`, `gap=0`）时，在 7 套 0.6B 矩阵（HiCache `0.1916`、SWE-bench `0.3513`、Long-Decode `0.5492`、Blind Weka `0.6376`、Compaction `0.7257`、Primary Matrix `0.8040`、Held-out `2.1092`）中 6/7 均通过 1.0 pp 优秀线，仅 59 轮短轨迹 `weka_eval_heldout` 在 65K 临界点跨过 0.15s 抢占边界产生单格跳变（已被 `±5%` 敏感度扫描自动标出）；使用 `qwen3-0.6b-rtx4090-sync` 则四套标准 Weka 矩阵全部位于 `0.27–0.78 pp` 优秀线内。
 
 ![主矩阵命中率曲线与有符号误差热力图](docs/figures/fig1_matrix_curves_and_heatmap.svg)
 
 ### 2. 真实文本语料与上游基准兼容验证
 
-为了排除块哈希合成 token 带来的偏差，我们引入了开源 SWE-bench OpenHands 真实对话语料（`sammshen/lmcache-agentic-traces`，CC-BY-4.0），使用真实 `Qwen3-0.6B` 分词器构建了 6 个并发会话、78 轮、126.6 万 token、带 7,837 token 跨会话共享系统提示词的 `swebench_openhands_eval` 评测集：
+为了排除块哈希合成 token 带来的偏差，我们引入了开源 SWE-bench OpenHands 真实对话语料（`sammshen/lmcache-agentic-traces`，CC-BY-4.0），使用真实 `Qwen3-0.6B` 分词器构建了 6 个并发会话、78 轮（原始 79 轮中 1 轮超长丢弃）、1,265,952 token、带 7,837 token 跨会话共享系统提示词的 `swebench_openhands_eval` 评测集：
 
 - **零样本离线仿真精度**：不重新拟合延迟模型，直接复用 Weka 校准参数跑 4 策略 × 3 容量矩阵，取得 **MAE `0.3513 pp`、MaxAE `1.7846 pp`**（12 格中 5 格完全零误差 `0.0000 pp`，3/3 容量 Top-1 策略全部命中 `priority`），同期串行 LRU 基线误差为 `28.9023 pp`（高出 82 倍）。
-- **真实对话接口与官方基准工具验证**：同一批导出语料在真实 SGLang Server 的 `/v1/chat/completions` 接口上完成 78/78 轮回放（实测命中率 `60.0123%`，与 Prometheus 计数器增量 15 位有效数字完全一致，后续 5 个会话首轮全部命中 7,824 个共享系统提示 token），并直接通过官方 `python -m sglang.benchmark.serving --backend sglang-oai-chat --dataset-name agentic-trace` 冒烟实测（12/12 轮退出码 0，详单见 [reports/swebench_chat_and_upstream_bench.json](reports/swebench_chat_and_upstream_bench.json)）。
+- **真实对话接口与官方基准工具验证**：同一批导出语料在真实 SGLang Server 的 `/v1/chat/completions` 接口上完成 78/78 轮回放（实测输入 `1,271,952` token，较离线切分多 `6,000` 实时回复漂移 token；缓存命中率 `60.0123%`，与 Prometheus 计数器增量 15 位有效数字完全一致，后续 5 个会话首轮全部命中 7,824 个共享系统提示 token），并直接通过官方 `python -m sglang.benchmark.serving --backend sglang-oai-chat --dataset-name agentic-trace` 兼容性冒烟实测（12/12 轮退出码 0；注意上游该基准在多轮模式下存在 `total_input_tokens=0` 的已知统计瑕疵，因此缓存精度核算统一以独立回放报告为准，详单见 [reports/swebench_chat_and_upstream_bench.json](reports/swebench_chat_and_upstream_bench.json)）。
 
 ### 3. L1 显存 + L2 内存 HiCache 联合仿真与策略翻转捕获
 
@@ -159,9 +168,9 @@ kvsim simulate \
 
 ![零阻塞采集开销、23 组策略遗憾下降与真机流式 TTFT 提速](docs/figures/fig5_collector_regret_and_ttft.svg)
 
-1. **零阻塞 CUDA-Event 步耗时采集器**（18 次交错真机 A/B 实测，详单见 [reports/cuda_event_collector_ab.md](reports/cuda_event_collector_ab.md)）：上游 `sglang-simulator-collect` 在每步前后强制主机同步（eager 下 3 轮触发 5,872 次阻塞同步，拖慢端到端耗时 `+2.00%`，并直接拒绝 `--enable-overlap-schedule`）。我们的 `AsyncSchedulerCollectionHook` 通过 64 对预热 `torch.cuda.Event` 与非阻塞 `query()` 异步回收，在原生 **Overlap + CUDA Graph** 下实现 **`-0.01%` 端到端开销（`65.215s` vs `65.221s`）、`0` 次阻塞同步、`881.7/881.7` 全量异步回收、`0` 丢失**。
-2. **带时序敏感度预警的离线策略寻优**（23 组策略×容量场景、92 次真机对照，详单见 [reports/policy_regret_and_sensitivity.md](reports/policy_regret_and_sensitivity.md)）：线上默认永远选 `lru` 的平均命中率遗憾为 `1.1650 pp`（最大 `3.94 pp`）。纯 CPU `kvsim recommend` 用时 `458.4s`（比 GPU 全扫 `197.3 GPU-min` 快 **25.8 倍**且不占显卡），直接选型将平均遗憾降到 `0.4220 pp`（下降 `63.8%`）；叠加 `±5%` 步耗时微扰对 45K 悬崖等临界点自动标出 `UNCERTAIN` 与最小真机复核集后，风险调整后平均遗憾进一步降到 **`0.0931 pp`**（相对默认 `lru` 降低 **`92.0%`**，最大遗憾从 `7.32 pp` 压到 `1.12 pp`）。
-3. **真机 SSE 流式 A/B 实测 TTFT 提速**（`weka_eval_matrix @ 61,440`，2 轮交错对照，详单见 [reports/live_ab_ttft.md](reports/live_ab_ttft.md)）：纯 CPU `kvsim recommend` 仅用 `37.1s`（比 4 策略 GPU 实测快 `19.8` 倍）即推荐切到 `slru`。上真机做真实流式 SSE 回放验证，`slru` 两轮全部胜出：缓存命中率提升 **`+2.59 pp`**（`57.54% -> 60.13%`），**平均 TTFT 下降 `3.57%`**（`5558 -> 5360 ms`），P50 TTFT 下降 `2.63%`，平均端到端延迟下降 `3.87%`，整体吞吐提升 **`+3.37%`**（`17,034 -> 17,608 tok/s`）。
+1. **零阻塞 CUDA-Event 步耗时采集器**（18 次交错真机 A/B 实测，详单见 [reports/cuda_event_collector_ab.md](reports/cuda_event_collector_ab.md)）：上游 `sglang-simulator-collect` 的同步机制（在对照实验中由本地 `sync` 模式复现）在每步前后强制主机同步，eager 下 3 轮触发 5,872 次阻塞同步、拖慢端到端耗时 `+2.00%`，且直接拒绝 `--enable-overlap-schedule`。我们的 `AsyncSchedulerCollectionHook` 通过 64 对预热 `torch.cuda.Event` 与非阻塞 `query()` 异步回收，在原生 **Overlap + CUDA Graph** 下实现 **0 次主动主机同步、881.7/881.7 全量异步回收、0 丢失，三轮平均端到端耗时（`65.215s` vs `65.221s`，`-0.01%`）落在真机测量波动范围内**。
+2. **纯 CPU 策略寻优与敏感度混合复核**（23 组策略×容量场景、复用既有 92 格真机对照，详单见 [reports/policy_regret_and_sensitivity.md](reports/policy_regret_and_sensitivity.md)）：线上默认永远选 `lru` 的平均命中率遗憾为 `1.1650 pp`（最大 `3.94 pp`）。**纯 CPU 直接推荐（零 GPU 成本）**用时 `458.4s`（相比 92 格 GPU 全扫 `11,838s` 快 **25.8 倍**），即将平均遗憾压到 `0.4220 pp`（下降 `63.8%`）；若进一步仅对 `±5%` 微扰标出的 14 个 `UNCERTAIN` 组复核其候选集（共 41/92 个真机配置，候选召回率 12/14），回顾性风险调整后平均遗憾可降至 **`0.0931 pp`**（相对默认 `lru` 降低 **`92.0%`**，最大遗憾从 `7.32 pp` 压到 `1.12 pp`，含真机复核耗时按已有运行时间回算仍比全扫快约 `2.02` 倍）。
+3. **真机 SSE 流式 A/B 实测 TTFT 提速**（`weka_eval_matrix @ 61,440`，2 轮交错对照，详单见 [reports/live_ab_ttft.md](reports/live_ab_ttft.md)）：纯 CPU `kvsim recommend` 仅用 `37.1s`（相比按实测两策略耗时估算的 4 策略 GPU 扫描约快 `19.8` 倍）即推荐切到 `slru`。上真机做真实流式 SSE 回放验证，`slru` 两轮全部胜出：缓存命中率提升 **`+2.59 pp`**（`57.54% -> 60.13%`），**平均 TTFT 下降 `3.57%`**（`5558 -> 5360 ms`），P50 TTFT 下降 `2.63%`，平均端到端延迟下降 `3.87%`，整体吞吐提升 **`+3.37%`**（`17,034 -> 17,608 tok/s`）。
 
 ### 5. 256K 超长上下文与百万槽位纯 CPU 扩展性
 
@@ -184,17 +193,17 @@ flowchart LR
     Sim --> Eval
 ```
 
-我们将工程中最具通用性的三项底层能力提炼成了 3 份独立、最小侵入的上游补丁，并已全部在 `sgl-project/sglang@26453563` 的干净工作树上通过单独应用与联合堆叠测试（详单见 [upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)）：
+我们将工程中最具通用性的三项底层能力提炼成了 3 份独立、最小侵入的上游补丁，全部在 `sgl-project/sglang@26453563` 的干净工作树上通过 `git apply --check`、联合堆叠应用与 CPU 单元测试（GPU 真机指标则基于本仓库独立模块实测，详见 [upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)）：
 
-1. [01_bench_serving_agentic_trace.patch](upstream_prs/01_bench_serving_agentic_trace.patch)：向后兼容地扩展 `AgenticTraceDataset`，保留多轮 `output_tokens`、`arrival_time_s`、`session_id`、`priority` 与 `think_time_s` 元数据。
-2. [02_hisim_closed_loop_dispatcher.patch](upstream_prs/02_hisim_closed_loop_dispatcher.patch)：为 `tools/sglang-simulator` 补充支持子代理 DAG 汇聚、环路失败关闭检测与单步异步往返因果护栏的 `ClosedLoopDispatcher`。
-3. [03_hisim_async_cuda_event_collector.patch](upstream_prs/03_hisim_async_cuda_event_collector.patch)：为 `sglang-simulator-collect` 新增 `--collector-mode cuda_event` 非阻塞采集模式，并解除 `--enable-overlap-schedule` 的硬拒绝限制。
+1. [01_bench_serving_agentic_trace.patch](upstream_prs/01_bench_serving_agentic_trace.patch)：向后兼容地扩展 `AgenticTraceDataset` 首轮元数据（`output_tokens`、`arrival_time_s`、`session_id`、`priority`）并提供 `extract_turn_schedule` 逐轮解析辅助函数（接口原型，待后续接入 `server_traffic.py` 逐轮消费）。
+2. [02_hisim_closed_loop_dispatcher.patch](upstream_prs/02_hisim_closed_loop_dispatcher.patch)：为 `tools/sglang-simulator` 补充支持子代理 DAG 汇聚、环路失败关闭检测与单步异步往返因果护栏的 `ClosedLoopDispatcher` 及 `ReqDispatcher` 挂载入口（核心模块与单测，完整生产调度集成见本仓库 `simulator/hisim_hooks.py`）。
+3. [03_hisim_async_cuda_event_collector.patch](upstream_prs/03_hisim_async_cuda_event_collector.patch)：为 `sglang-simulator-collect` 新增 `--collector-mode cuda_event` 非阻塞采集模式，在 `model_worker.forward_batch_generation` 的活跃前向 CUDA 流上打点并解除 `--enable-overlap-schedule` 的硬拒绝限制。
 
 ---
 
 ## 已知局限与透明边界
 
 1. **官方隐藏评测集**：本仓库全部指标来自上述公开与自建切分在 RTX 4090 上的实测结果，主办方隐藏轨迹子集的最终成绩以官方评测为准。
-2. **容量相变悬崖**：当 KV 容量恰好落在某几个并发长会话抢占的临界点（如 59 轮短轨迹在 45K 槽位处）时，真实 GPU 服务器自身在不同运行之间也会因毫秒级波动产生 `3–6 pp` 命中率跳变。仿真器无法消除物理硬件的固有随机性，因此我们在 `kvsim recommend` 中引入了 `±5%` 步耗时微扰扫描，主动把这类脆弱点标为 `UNCERTAIN` 并输出仅含 2 个候选策略的最小真机复核清单。
+2. **容量相变悬崖**：当 KV 容量恰好落在某几个并发长会话抢占的临界点（如 59 轮短轨迹在 45K 槽位处）时，真实 GPU 服务器自身在不同运行之间也会因毫秒级波动产生 `3–6 pp` 命中率跳变。仿真器无法消除物理硬件的固有随机性，因此我们在 `kvsim recommend` 中引入了 `±5%` 步耗时微扰扫描，主动把这类脆弱点标为 `UNCERTAIN` 并输出仅包含潜在胜出者的真机复核候选集（从 2 个策略到极端四方混战时的 4 个策略，23 组中 14 个不确定组共覆盖 41/92 个配置）。
 3. **硬件覆盖范围**：真机校准目前覆盖单机 RTX 4090（`TP=1`、`Qwen3-0.6B`/`Qwen3-1.7B`、L1 GPU + L2 Host DRAM HiCache）。多卡 `TP/DP/PP` 通信开销与 L3 NVMe 磁盘卸载尚未在多卡集群上实机验证，可在目标节点运行 `kvsim calibrate-server` 重新拟合后使用。
 4. **开源数据许可说明**：本仓库代码与自研脚本采用 **Apache-2.0** 协议；AgentX Weka 衍生切分源自 `semianalysisai/cc-traces-weka-062126-256k`；SWE-bench OpenHands 真实文本切分（`swebench_openhands_eval` 与内置 `sample:swebench-mini`）衍生自 `sammshen/lmcache-agentic-traces`（固定版本 `6e043b9e`），遵循上游 **CC-BY-4.0** 协议并在元数据中完整保留署名。

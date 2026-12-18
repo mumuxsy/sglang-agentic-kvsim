@@ -385,9 +385,9 @@ class ClosedLoopReplayer:
             else:
                 usage = data["usage"]
                 cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0))
-                cached_dev = cached
-                cached_host = 0
-                cached_storage = 0
+                cached_dev = None
+                cached_host = None
+                cached_storage = None
                 assistant = data["choices"][0]["message"]["content"]
                 output_hash = _text_hash(assistant)
                 recorded_ids = None

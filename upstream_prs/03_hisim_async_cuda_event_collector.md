@@ -21,16 +21,16 @@ Patch bundle: `upstream_prs/03_hisim_async_cuda_event_collector.patch`.
 
 1. **Collector Mode Flag (`--collector-mode {sync,cuda_event,metadata_only}`)**:
    - Preserves `sync` as the default for backward compatibility with existing scripts.
-   - Adds `cuda_event` mode using a pre-warmed `AsyncEventPool` (64 `torch.cuda.Event(enable_timing=True)` pairs) and non-blocking `end_ev.query()` harvesting on subsequent steps, draining only remaining tail events inside `/stop_profile`.
+   - Adds `cuda_event` mode using a pre-warmed `AsyncEventPool` (64 `torch.cuda.Event(enable_timing=True)` pairs recorded on the stream during warmup), hooking `model_worker.forward_batch_generation` on `torch.cuda.current_stream()` inside `forward_stream_ctx`, harvesting finished events via non-blocking `end_ev.query()`, and draining remaining tail events only inside `/stop_profile`.
    - Adds `metadata_only` mode for zero-GPU-timing request and batch-shape tracing.
 2. **Native Overlap-Schedule Support**:
    - Relaxes the `--disable-overlap-schedule` CLI guard in `collect.py` so it applies only when `--collector-mode sync` is selected; `cuda_event` and `metadata_only` run natively with `--enable-overlap-schedule` and CUDA Graph enabled.
 3. **Backward-Compatible JSONL Telemetry**:
-   - Keeps `iter_latency` (seconds) populated from `gpu_elapsed_ms / 1000.0` so downstream `train_ml_time_predictor` scripts work unchanged.
-   - Appends `gpu_elapsed_ms`, `wall_start_timestamp`, `wall_end_timestamp`, `wall_elapsed_ms`, `timing_source`, `overlap_enabled`, `sync_calls_during_active`, `events_harvested_async`, and `events_dropped`.
+   - Keeps `iter_latency` (seconds) populated from `gpu_forward_ms / 1000.0` so downstream `train_ml_time_predictor` scripts work unchanged.
+   - Appends `gpu_forward_ms`, `wall_start_timestamp`, `wall_end_timestamp`, `wall_elapsed_ms`, `collector_mode`, `enable_overlap`, `sync_calls_during_active`, `events_harvested_async`, and `events_dropped`.
 
 ## Empirical Evidence on RTX 4090
 
-In `sglang-agentic-kvsim`, the production CUDA-Event collector (`src/sglang_agentic_kvsim/simulator/async_collector.py`, hooking `model_worker.forward_batch_generation` on the active CUDA stream) was benchmarked across 18 interleaved live RTX 4090 runs:
-- **Overlap + CUDA Graph (`cuda_event` vs uninstrumented normal server)**: `65.215 ± 0.031s` vs `65.221 ± 0.013s` (`-0.01%` end-to-end overhead, `0` host sync calls during active replay, `881.7 / 881.7` events asynchronously harvested, `0` dropped events).
-- **Downstream Simulation Accuracy Gains**: Recalibrating with CUDA-Event profiles cut `Qwen3-1.7B` Weka 4x3 MAE from `1.3939 pp` to `0.7442 pp`, reduced Default Overlap + CUDA Graph non-cliff 8-cell MAE from `0.3060 pp` to `0.0462 pp` (6/8 cells exact `0.0000 pp`), and achieved `0.6376 pp` MAE on an unseen blind Weka 4x3 suite and `0.3513 pp` MAE zero-shot on a real text-tokenized SWE-bench OpenHands 4x3 suite.
+In `sglang-agentic-kvsim`, the local production collector (`src/sglang_agentic_kvsim/simulator/async_collector.py`, using the same worker-forward CUDA stream hook) was benchmarked across 18 interleaved live RTX 4090 runs (sync baseline reproduced via local `sync` mode):
+- **Overlap + CUDA Graph (`cuda_event` vs uninstrumented normal server)**: `0` host sync calls during active replay, `881.7 / 881.7` events asynchronously harvested, `0` dropped events, with 3-round mean end-to-end runtime (`65.215 ± 0.031s` vs `65.221 ± 0.013s`, `-0.01%`) within measurement noise.
+- **Downstream Simulation Accuracy Gains**: Recalibrating with CUDA-Event profiles cut `Qwen3-1.7B` Weka 4x3 MAE from `1.3939 pp` to `0.7442 pp`, reduced Default Overlap + CUDA Graph non-cliff 8-cell MAE from `0.3060 pp` to `0.0463 pp` (`MaxAE 0.1889 pp`, 6/8 cells exact `0.0000 pp`), and achieved `0.6376 pp` MAE on an unseen blind Weka 4x3 suite and `0.3513 pp` MAE zero-shot on a real text-tokenized SWE-bench OpenHands 4x3 suite.

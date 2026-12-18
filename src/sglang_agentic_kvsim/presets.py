@@ -32,6 +32,17 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         enable_overlap_schedule=False,
         default_capacities=(28672, 45056, 65536),
     ),
+    "qwen3-0.6b-rtx4090-sync": ModelPreset(
+        name="qwen3-0.6b-rtx4090-sync",
+        description="Qwen3-0.6B eager on RTX 4090 (sync-calibrated primary 4x5/heldout benchmark profile)",
+        model_subpath="models/qwen3_0_6b",
+        predictor_kind="calibrated_ml",
+        profile_filename="qwen3_0_6b_rtx4090_latency.json",
+        page_size=16,
+        chunked_prefill_size=2048,
+        enable_overlap_schedule=False,
+        default_capacities=(28672, 45056, 65536),
+    ),
     "qwen3-0.6b-rtx4090-overlap-cg": ModelPreset(
         name="qwen3-0.6b-rtx4090-overlap-cg",
         description="Qwen3-0.6B default overlap + CUDA Graph on RTX 4090 (CUDA-Event calibrated)",
@@ -56,7 +67,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
     ),
     "qwen3-256k-cpu": ModelPreset(
         name="qwen3-256k-cpu",
-        description="Qwen3-32B 256K-context config-only linear scaling profile (no weights needed)",
+        description="28-layer 256K-context config-only linear scaling fixture (no weights needed; 1M slots = 256 GiB Qwen3-32B KV equiv)",
         model_subpath="models/qwen3_256k",
         predictor_kind="linear",
         profile_filename=None,
@@ -120,7 +131,7 @@ def resolve_preset(name: str) -> dict[str, Any]:
     if not (model_dir / "config.json").is_file():
         raise FileNotFoundError(f"Bundled model config missing for preset '{name}': {model_dir}")
     profile_path: Path | None = None
-    dispatch_gap_ms = 0.0
+    calibrated_dispatch_gap_ms = 0.0
     if preset.profile_filename is not None:
         profile_path = root / "profiles" / preset.profile_filename
         if not profile_path.is_file():
@@ -128,7 +139,7 @@ def resolve_preset(name: str) -> dict[str, Any]:
                 f"Bundled latency profile missing for preset '{name}': {profile_path}"
             )
         meta = json.loads(profile_path.read_text(encoding="utf-8")).get("metadata") or {}
-        dispatch_gap_ms = float(meta.get("client_dispatch_gap_ms", 0.0))
+        calibrated_dispatch_gap_ms = float(meta.get("client_dispatch_gap_ms", 0.0))
     return {
         "name": preset.name,
         "description": preset.description,
@@ -138,6 +149,7 @@ def resolve_preset(name: str) -> dict[str, Any]:
         "page_size": preset.page_size,
         "chunked_prefill_size": preset.chunked_prefill_size,
         "enable_overlap_schedule": preset.enable_overlap_schedule,
-        "client_dispatch_gap_ms": dispatch_gap_ms,
+        "client_dispatch_gap_ms": 0.0,
+        "calibrated_dispatch_gap_ms": calibrated_dispatch_gap_ms,
         "default_capacities": list(preset.default_capacities),
     }

@@ -218,8 +218,8 @@ def _kpi_html() -> str:
     if reg:
         ra = reg["regret_audit"]
         red = (1.0 - ra["risk_adjusted_mean_regret_pp"] / ra["mean_always_lru_regret_pp"]) * 100.0
-        m4_v = f"{ra['risk_adjusted_mean_regret_pp']:.3f} pp (-{red:.0f}%)"
-        m4_s = f"23 groups (92 runs), {reg['compute_comparison']['speedup_vs_gpu_sweep']:.1f}x faster"
+        m4_v = f"{ra['mean_sim_regret_pp']:.3f} / {ra['risk_adjusted_mean_regret_pp']:.3f} pp"
+        m4_s = f"CPU (-64%, 25.8x) / Hybrid 41c (-{red:.0f}%)"
     else:
         m4_v, m4_s = "N/A", ""
 
@@ -397,7 +397,7 @@ def _render_systems_impact_view():
             f"<div class='kv-diag-bar'>"
             f"<strong>Live RTX 4090 Streaming A/B Proof (weka_eval_matrix @ 61,440):</strong> "
             f"<code>kvsim recommend</code> selected <strong>SLRU</strong> over LRU in 37.1s on CPU "
-            f"({s['decision_speedup_vs_gpu_sweep']:.1f}x faster than 4-policy GPU sweep) -> "
+            f"(~{s['decision_speedup_vs_gpu_sweep']:.1f}x est. vs 4-policy GPU sweep) -> "
             f"Hit Rate <strong>+{d['hit_rate_gain_pp']:.2f} pp</strong> ({s['baseline_lru']['hit_rate_pct']:.2f}% -> {s['recommended']['hit_rate_pct']:.2f}%), "
             f"Mean TTFT <strong>{d['ttft_mean_change_pct']:.2f}%</strong> ({s['baseline_lru']['ttft_mean_ms']:.0f} -> {s['recommended']['ttft_mean_ms']:.0f} ms), "
             f"Mean E2E <strong>{d['e2e_mean_change_pct']:.2f}%</strong>, Prompt Throughput <strong>+{d['throughput_gain_pct']:.2f}%</strong>"
@@ -1187,7 +1187,7 @@ def build_demo() -> gr.Blocks:
                 ds_selector = gr.Dropdown(
                     choices=matrix_choices + SPECIAL_VIEWS,
                     value=default_choice,
-                    label="Verified RTX 4090 Ground Truth Suite (164 Live Runs across Weka, SWE-bench & HiCache)",
+                    label="Verified RTX 4090 Ground Truth Suite (164 Live Records / 129 Matrix Cells)",
                 )
                 with gr.Row():
                     curve_plot = gr.Plot(value=init_curve, show_label=False)

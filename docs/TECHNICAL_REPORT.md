@@ -1,6 +1,6 @@
 # sglang-agentic-kvsim 技术报告
 
-本报告记录 `sglang-agentic-kvsim` 在真实多轮智能体负载下的建模原理、误差分解、零阻塞采集器设计、策略推荐与风险预警机制、L1+L2 分层缓存验证以及完整复现路径。所有数据均直接对应仓库 `reports/` 目录下的结构化 JSON 原始输出，不含估算值或人工修补。
+本报告记录 `sglang-agentic-kvsim` 在真实多轮智能体负载下的建模原理、误差分解、零阻塞采集器设计、策略推荐与风险预警机制、L1+L2 分层缓存验证以及完整复现路径。全部实测指标直接对应仓库 `reports/` 目录下的结构化 JSON 原件；涉及全扫成本回算（如 4 策略 GPU 扫描估算耗时）处均显式标注估算口径。
 
 ## 1. 为什么传统缓存仿真器在多轮智能体上失真
 
@@ -17,12 +17,15 @@
 3. **生产前缀树语义**：SGLang 前缀匹配强制保留至少 1 个未命中 token，按 `page_size` 向下对齐，`UnifiedRadixCache` 在 `slru`/`tlru`/`priority` 下的保护段晋升、高水位尾部裁剪和提示边界拆分逻辑必须直接运行生产代码才能无偏差复现。
 4. **步耗时决定锁释放边界**：chunked prefill 交错执行期间，步耗时预测偏差会改变完成顺序，触发不同逐出分支。
 
-完整五层受控机理消融可在纯 CPU 上 13 秒精确复现：
+完整五层受控机理消融中，L1/L2/L3 可在纯 CPU 上约 13 秒从头重算复现（`--from-reference` 默认复用已存档的 L4/L5 HiSim 结果以节省时间，如需端到端重跑 L4/L5 可加 `--recompute-hisim`）：
 
 ```bash
 python scripts/run_mrc_ablation.py \
+  --matrix-dataset /path/to/weka_eval_matrix.jsonl.gz \
+  --heldout-dataset /path/to/weka_eval_heldout.jsonl.gz \
   --from-reference reports/mrc_reference_orders.json \
-  --output-json /tmp/mrc_repro.json
+  --report-json /tmp/mrc_repro.json \
+  --report-md /tmp/mrc_repro.md
 ```
 
 ## 2. 系统核心设计
@@ -49,8 +52,8 @@ python scripts/run_mrc_ablation.py \
 
 在真实服务中，部分容量区间处于多会话抢占悬崖，真实 GPU 自身多次运行都会出现 `3–6 pp` 波动。针对这一物理特性，`kvsim recommend` 对每个容量同时在 `0.95x / 1.00x / 1.05x` 步耗时尺度下并行扫描候选策略：
 
-- 若冠军策略在微扰下发生翻转、或前两名差距小于 `0.5 pp`、或任一策略最大摆幅超过 `1.0 pp`（悬崖阈值），即标记为 `UNCERTAIN` 并输出仅包含潜在胜出者的最小真机复核集（通常仅 2 个策略）。
-- 在 23 个策略×容量组（92 次 RTX 4090 真机对照）上，这一机制将相对理论最优策略的平均遗憾从默认 Always-LRU 的 `1.1650 pp` 压到 **`0.0931 pp`**（下降 `92.0%`），最大遗憾从 `7.3229 pp` 压到 `1.1188 pp`，同时纯 CPU 扫描速度比 GPU 实测快 `25.8` 倍。
+- 若冠军策略在微扰下发生翻转、或前两名差距小于 `0.5 pp`、或任一策略最大摆幅超过 `1.0 pp`（悬崖阈值），即标记为 `UNCERTAIN` 并输出仅包含潜在胜出者的真机复核候选集（2 至 4 个策略，23 组中 14 个不确定组共需复核 41/92 个配置，候选召回率 12/14）。
+- 在 23 个策略×容量组（复用既有 92 格 RTX 4090 真机对照）上，**纯 CPU 直接推荐（零 GPU）**扫描快 `25.8` 倍（`458.4s` vs `11,838s`），将平均遗憾从默认 Always-LRU 的 `1.1650 pp` 降至 `0.4220 pp`（`-63.8%`）；若在 14 个不确定组中叠加真机复核其 41 个候选配置，回顾性风险调整平均遗憾进一步压至 **`0.0931 pp`**（`-92.0%`，最大遗憾 `1.1188 pp`，总耗时按既有运行回算仍比全扫快约 `2.02` 倍）。
 
 ## 3. 完整评测清单与对应报告索引
 
@@ -64,11 +67,11 @@ python scripts/run_mrc_ablation.py \
 | `/v1/chat/completions` 与官方 bench_serving | [reports/swebench_chat_and_upstream_bench.json](../reports/swebench_chat_and_upstream_bench.json) | `78/78` ok (`60.0123%` 精确对账), 官方基准 exit 0 |
 | 长解码 192-tok OOD（12 格） | [reports/long_decode_4x3_report.md](../reports/long_decode_4x3_report.md) | MAE `0.4308 pp`, MaxAE `1.1850 pp` |
 | 高压缩高分叉 OOD（12 格） | [reports/compaction_branch_4x3_report.md](../reports/compaction_branch_4x3_report.md) | CUDA-Event MAE `0.7257 pp` |
-| 第二模型 `Qwen3-1.7B` 与因果重评（97 格） | [reports/causal_ablation_and_reeval.md](../reports/causal_ablation_and_reeval.md) | 1.7B `1.39 -> 0.7442 pp`; Overlap 非悬崖 `0.0462 pp` |
+| 第二模型 `Qwen3-1.7B` 与因果重评（97 格） | [reports/causal_ablation_and_reeval.md](../reports/causal_ablation_and_reeval.md) | 1.7B 主矩阵 `1.39 -> 0.7442 pp`（留出 45K 悬崖 `2.6995 pp`）；Overlap 非悬崖 `0.0463 pp` |
 | L1+L2 HiCache 分层缓存（8 格 + 微测试） | [reports/hicache_l1_l2_report.md](../reports/hicache_l1_l2_report.md) | 总 MAE `0.1916 pp`, MaxAE `0.4504 pp`, Spearman `1.0` |
-| 零阻塞 CUDA-Event 采集器 A/B（18 次） | [reports/cuda_event_collector_ab.md](../reports/cuda_event_collector_ab.md) | Overlap+CG `-0.01%` 开销, `0` 同步 |
-| 23 组策略遗憾与敏感度审计（92 次） | [reports/policy_regret_and_sensitivity.md](../reports/policy_regret_and_sensitivity.md) | 遗憾 `1.165 -> 0.093 pp` (`-92.0%`), `25.8x` 加速 |
-| 真机流式 SSE A/B TTFT 提速（4 次） | [reports/live_ab_ttft.md](../reports/live_ab_ttft.md) | `+2.59 pp` 命中, `-3.57%` TTFT, `+3.37%` 吞吐 |
+| 零阻塞 CUDA-Event 采集器 A/B（18 次） | [reports/cuda_event_collector_ab.md](../reports/cuda_event_collector_ab.md) | Overlap+CG `0` 次同步，端到端 `-0.01%`（测量波动内） |
+| 23 组策略遗憾与敏感度审计（复用 92 格） | [reports/policy_regret_and_sensitivity.md](../reports/policy_regret_and_sensitivity.md) | 纯 CPU `0.422 pp`（`-63.8%`, `25.8x`）；混合 41 候选 `0.093 pp`（`-92.0%`, 约 `2.02x`） |
+| 真机流式 SSE A/B TTFT 提速（4 次） | [reports/live_ab_ttft.md](../reports/live_ab_ttft.md) | `+2.59 pp` 命中, `-3.57%` TTFT, `+3.37%` 吞吐（4 策略 GPU 耗时为估算） |
 | 跨配置鲁棒性 (`lpm`/优先级/`page=1`) | [reports/cross_config_verification.md](../reports/cross_config_verification.md) | MAE `1.2861 pp`, `priority=0.0000 pp` |
-| 精确输出对账链（3 套真机） | [reports/e2e_delivery_verification.md](../reports/e2e_delivery_verification.md) | 84/84 单请求 SHA-256 精确吻合 |
+| 精确输出对账链（3 套真机） | [reports/e2e_delivery_verification.md](../reports/e2e_delivery_verification.md) | 仿真 vs 记录 84/84 SHA-256 吻合（并发真机贪心重跑 76/84） |
 | 256K 超长上下文与 1M 槽位纯 CPU 扩展 | [reports/scale_256k_cpu.json](../reports/scale_256k_cpu.json) | 16.0s, `1.41 GiB` 内存模拟 `256 GiB` HBM |

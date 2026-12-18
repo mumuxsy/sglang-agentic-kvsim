@@ -176,30 +176,41 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     return 1 if summary.num_failed > 0 else 0
 
 
-def _apply_preset_defaults(args: argparse.Namespace) -> dict:
+def _apply_preset_defaults(args: argparse.Namespace, *, default_predictor_kind: str = "linear") -> dict:
     preset_name = getattr(args, "preset", None)
-    if not preset_name:
+    p: dict = {}
+    if preset_name:
+        p = resolve_preset(preset_name)
         if not getattr(args, "model_path", None):
-            raise ValueError("Either --preset or --model-path is required")
-        return {}
-    p = resolve_preset(preset_name)
-    if not getattr(args, "model_path", None):
-        args.model_path = p["model_path"]
-    if getattr(args, "predictor_artifact", None) is None and p["predictor_artifact"] is not None:
-        args.predictor_artifact = p["predictor_artifact"]
+            args.model_path = p["model_path"]
+        if getattr(args, "page_size", None) is None:
+            args.page_size = p["page_size"]
+        if getattr(args, "chunked_prefill_size", None) is None:
+            args.chunked_prefill_size = p["chunked_prefill_size"]
+        if hasattr(args, "enable_overlap_schedule") and not args.enable_overlap_schedule:
+            args.enable_overlap_schedule = p["enable_overlap_schedule"]
+        if hasattr(args, "capacities") and not args.capacities:
+            args.capacities = p["default_capacities"]
+    elif not getattr(args, "model_path", None):
+        raise ValueError("Either --preset or --model-path is required")
+
+    explicit_kind = getattr(args, "predictor_kind", None)
+    explicit_artifact = getattr(args, "predictor_artifact", None)
+    if explicit_kind is not None:
+        args.predictor_kind = explicit_kind
+        if explicit_kind != "linear" and explicit_artifact is None and p.get("predictor_artifact"):
+            args.predictor_artifact = p["predictor_artifact"]
+    elif explicit_artifact is not None:
+        args.predictor_kind = "calibrated_ml"
+    elif p:
         args.predictor_kind = p["predictor_kind"]
-    elif getattr(args, "predictor_artifact", None) is None and p["predictor_kind"] == "linear":
-        args.predictor_kind = "linear"
-    if getattr(args, "page_size", None) is None:
-        args.page_size = p["page_size"]
-    if getattr(args, "chunked_prefill_size", None) is None:
-        args.chunked_prefill_size = p["chunked_prefill_size"]
-    if hasattr(args, "enable_overlap_schedule") and not args.enable_overlap_schedule:
-        args.enable_overlap_schedule = p["enable_overlap_schedule"]
+        if p.get("predictor_artifact") is not None:
+            args.predictor_artifact = p["predictor_artifact"]
+    else:
+        args.predictor_kind = default_predictor_kind
+
     if hasattr(args, "client_dispatch_gap_ms") and args.client_dispatch_gap_ms is None:
-        args.client_dispatch_gap_ms = p["client_dispatch_gap_ms"]
-    if hasattr(args, "capacities") and not args.capacities:
-        args.capacities = p["default_capacities"]
+        args.client_dispatch_gap_ms = float(p.get("client_dispatch_gap_ms", 0.0)) if p else 0.0
     return p
 
 
@@ -322,7 +333,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
 
 
 def _cmd_simulate(args: argparse.Namespace) -> int:
-    _apply_preset_defaults(args)
+    _apply_preset_defaults(args, default_predictor_kind="linear")
     dataset = load_dataset(args.dataset)
     policy_config = json.loads(args.policy_config) if args.policy_config else None
     predictor = PredictorConfig(
@@ -347,7 +358,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         max_running_requests=args.max_running_requests,
         schedule_policy=args.schedule_policy,
         enable_priority_scheduling=args.enable_priority_scheduling,
-        send_priority=args.send_priority,
+        send_priority=args.send_priority or args.policy == "priority" or args.enable_priority_scheduling,
         disable_overlap_schedule=not args.enable_overlap_schedule,
         enable_hierarchical_cache=args.enable_hierarchical_cache,
         hicache_ratio=args.hicache_ratio,
@@ -431,7 +442,7 @@ def _cmd_diagnose(args: argparse.Namespace) -> int:
 
 
 def _cmd_recommend(args: argparse.Namespace) -> int:
-    _apply_preset_defaults(args)
+    _apply_preset_defaults(args, default_predictor_kind="calibrated_ml")
     dataset = load_dataset(args.dataset)
     capacities = _parse_int_list(args.capacities)
     policies = _parse_policy_list(args.policies)
@@ -455,6 +466,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         schedule_policy=args.schedule_policy,
         enable_priority_scheduling=args.enable_priority_scheduling,
         disable_overlap_schedule=not args.enable_overlap_schedule,
+        client_dispatch_gap_ms=args.client_dispatch_gap_ms if args.client_dispatch_gap_ms is not None else 0.0,
         uncertainty_margin_pp=args.uncertainty_margin_pp,
         cliff_swing_threshold_pp=args.cliff_swing_threshold_pp,
         target_hit_rates=target_hit_rates,
@@ -638,7 +650,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--memory-write-bw-gb", type=float, default=None)
     p_sim.add_argument("--output-mode", choices=["fixed_history", "exact_output"], default="fixed_history")
     p_sim.add_argument("--strict-exact-output", action="store_true")
-    p_sim.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default="linear")
+    p_sim.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default=None)
     p_sim.add_argument("--predictor-artifact", default=None)
     p_sim.add_argument("--knn-k", type=int, default=3)
     p_sim.add_argument("--base-ms", type=float, default=2.0)
@@ -710,8 +722,9 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         default=list(VALID_POLICIES),
     )
-    p_rec.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default="calibrated_ml")
+    p_rec.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default=None)
     p_rec.add_argument("--predictor-artifact", default=None)
+    p_rec.add_argument("--client-dispatch-gap-ms", type=float, default=None)
     p_rec.add_argument("--perturbation-scales", nargs="+", default=["0.95", "1.0", "1.05"])
     p_rec.add_argument("--page-size", type=int, default=None)
     p_rec.add_argument("--chunked-prefill-size", type=int, default=None)
@@ -740,18 +753,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("Interrupted.", file=sys.stderr)
         return 130
-    except ModuleNotFoundError as exc:
+    except ImportError as exc:
         if debug:
             raise
-        mod = exc.name or str(exc)
+        mod = getattr(exc, "name", None) or str(exc)
         hint = "Run `kvsim doctor` to inspect missing optional dependencies."
         if "sglang_simulator" in mod or mod == "sglang":
             hint = "Install sglang and sglang-simulator for HiSim simulation, or run `kvsim doctor`."
         elif "transformers" in mod:
             hint = 'Run `pip install "sglang-agentic-kvsim[text]"` for text trace tokenization.'
-        elif "modelscope" in mod:
+        elif "modelscope" in mod.lower():
             hint = 'Run `pip install "sglang-agentic-kvsim[modelscope]"` for ms:// datasets.'
-        print(f"Error: missing optional module '{mod}'. {hint}", file=sys.stderr)
+        print(f"Error: missing optional dependency ({mod}). {hint}", file=sys.stderr)
         return 2
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
         if debug:

@@ -189,6 +189,20 @@ def test_overhead_extraction_cuda_event_no_double_count(tmp_path) -> None:
     assert p2 == pytest.approx(p1 * 1.05, rel=1e-6)
 
 
+def test_estimate_client_dispatch_gap_ms_separates_independent_passes() -> None:
+    pass_a = [
+        SimpleNamespace(success=True, logical_ready_time_s=0.0, submit_time_s=0.001),
+        SimpleNamespace(success=True, logical_ready_time_s=0.0, submit_time_s=0.003),
+    ]
+    pass_b = [
+        SimpleNamespace(success=True, logical_ready_time_s=0.0, submit_time_s=0.0011),
+        SimpleNamespace(success=True, logical_ready_time_s=0.0, submit_time_s=0.0031),
+    ]
+    res = estimate_client_dispatch_gap_ms([pass_a, pass_b])
+    assert res["sample_pairs"] == 2
+    assert res["median_ms"] == pytest.approx(2.0, abs=1e-6)
+
+
 def test_estimate_client_dispatch_gap_ms() -> None:
     recs = [
         SimpleNamespace(success=True, logical_ready_time_s=0.0, submit_time_s=0.001),

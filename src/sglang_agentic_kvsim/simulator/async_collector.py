@@ -12,21 +12,59 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Literal
 
-from sglang_simulator.hook import BaseHook, install_class_hooks
-from sglang_simulator.hook.class_hook_entry import is_class_hook_matched
-from sglang_simulator.tools.collect_baseline.hooks import (
-    COLLECTION_OUTPUT_DIR_ENV,
-    RequestRecord,
-    TokenizerManagerCollectionHook,
-    _batch_prefill_count,
-    _custom_params,
-    _iter_received_requests,
-    _normalized_request,
-    _profile_output,
-    _rank_prefix,
-    install_frontend_collection_hooks,
-    validate_collection_hook,
-)
+try:
+    from sglang_simulator.hook import BaseHook, install_class_hooks
+    from sglang_simulator.hook.class_hook_entry import is_class_hook_matched
+    from sglang_simulator.tools.collect_baseline.hooks import (
+        COLLECTION_OUTPUT_DIR_ENV,
+        RequestRecord,
+        TokenizerManagerCollectionHook,
+        _batch_prefill_count,
+        _custom_params,
+        _iter_received_requests,
+        _normalized_request,
+        _profile_output,
+        _rank_prefix,
+        install_frontend_collection_hooks,
+        validate_collection_hook,
+    )
+except ModuleNotFoundError:
+    COLLECTION_OUTPUT_DIR_ENV = "SGLANG_SIMULATOR_COLLECTION_DIR"
+    BaseHook = object
+    install_class_hooks = None
+    is_class_hook_matched = None
+    TokenizerManagerCollectionHook = None
+    _batch_prefill_count = None
+    _custom_params = None
+    _iter_received_requests = None
+    _normalized_request = None
+    _profile_output = None
+
+    def _rank_prefix() -> str:
+        return "TP0"
+
+    install_frontend_collection_hooks = None
+    validate_collection_hook = None
+
+    @dataclass
+    class RequestRecord:
+        rid: str = ""
+        created_time: float | None = None
+        client_created_time: float | None = None
+        server_created_time: float | None = None
+        queue_start: float = 0.0
+        queue_end: float = 0.0
+        completed: bool = False
+        output_length: int = 0
+        input_length: int = 0
+        before_adder_device_hit_len: int = 0
+        final_device_hit_len: int = 0
+        final_host_hit_len: int = 0
+        final_disk_hit_len: int = 0
+        last_event_time: float = 0.0
+        gen_token_latencies: list[float] = field(default_factory=list)
+        input_ids: list[int] = field(default_factory=list)
+        output_ids: list[int] = field(default_factory=list)
 
 logger = logging.getLogger(__name__)
 

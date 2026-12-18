@@ -66,21 +66,28 @@ def _parse_messages(raw: Any) -> list[dict[str, Any]]:
 
 def _extract_delta_messages(
     prev_msgs: list[dict[str, Any]] | None, curr_msgs: list[dict[str, Any]]
-) -> tuple[list[dict[str, Any]], str | None]:
+) -> tuple[list[dict[str, Any]], str | None, bool, bool]:
     if prev_msgs is None:
-        return list(curr_msgs), None
+        return list(curr_msgs), None, False, False
     common = 0
     limit = min(len(prev_msgs), len(curr_msgs))
     while common < limit and prev_msgs[common] == curr_msgs[common]:
         common += 1
+    non_append = common < len(prev_msgs)
+    if non_append:
+        return list(curr_msgs), None, True, False
     tail = list(curr_msgs[common:])
     recorded_assistant: str | None = None
+    has_structured_assistant = False
     if tail and tail[0].get("role") == "assistant":
-        recorded_assistant = str(tail[0].get("content") or "")
-        tail = tail[1:]
+        if tail[0].get("tool_calls") is not None:
+            has_structured_assistant = True
+        else:
+            recorded_assistant = str(tail[0].get("content") or "")
+            tail = tail[1:]
     if not tail:
         tail = [{"role": "user", "content": "Continue."}]
-    return tail, recorded_assistant
+    return tail, recorded_assistant, False, has_structured_assistant
 
 
 def _tokenize_messages(tokenizer: Any, messages: list[dict[str, Any]]) -> list[int]:
@@ -148,6 +155,8 @@ def convert_text_traces_to_dataset(
         "turns_dropped_overflow": 0,
         "turns_truncated_overflow": 0,
         "turns_dropped_empty": 0,
+        "non_append_chat_turns": 0,
+        "structured_tool_call_turns": 0,
     }
 
     for s_idx, sid in enumerate(session_ids):
@@ -173,11 +182,13 @@ def convert_text_traces_to_dataset(
                 stats["turns_dropped_empty"] += 1
                 continue
             token_ids = _tokenize_messages(tokenizer, full_msgs)
+            truncated = False
             if options.max_context_tokens is not None and len(token_ids) > options.max_context_tokens:
                 if options.context_overflow_policy == "drop_turn":
                     stats["turns_dropped_overflow"] += 1
                     continue
                 token_ids = token_ids[: options.max_context_tokens]
+                truncated = True
                 stats["turns_truncated_overflow"] += 1
 
             raw_out = int(raw.get("output_length", raw.get("output_tokens", 32)) or 32)
@@ -192,10 +203,17 @@ def convert_text_traces_to_dataset(
             if not turns:
                 think_s = 0.0
 
-            delta_msgs, prev_assistant = _extract_delta_messages(prev_msgs, full_msgs)
+            delta_msgs, prev_assistant, non_append, has_tool_call = _extract_delta_messages(
+                prev_msgs, full_msgs
+            )
+            if non_append:
+                stats["non_append_chat_turns"] += 1
+            if has_tool_call:
+                stats["structured_tool_call_turns"] += 1
             if prev_assistant is not None and turns and turns[-1].recorded_assistant_text is None:
                 turns[-1] = turns[-1].model_copy(update={"recorded_assistant_text": prev_assistant})
 
+            keep_turn_messages = options.keep_messages and not truncated and not non_append
             t_idx = len(turns)
             turns.append(
                 AgenticTurn(
@@ -204,7 +222,7 @@ def convert_text_traces_to_dataset(
                     input_len=len(token_ids),
                     output_len=out_len,
                     input_token_ids=token_ids,
-                    messages=delta_msgs if options.keep_messages else None,
+                    messages=delta_msgs if keep_turn_messages else None,
                     think_time_s=think_s,
                     priority=priority,
                     model=str(raw.get("model")) if raw.get("model") else None,
@@ -235,6 +253,7 @@ def convert_text_traces_to_dataset(
         metadata=TraceMetadata(
             dataset_name=options.dataset_name,
             source_dataset=options.source_dataset,
+            license=options.source_license,
             block_size=16,
             hash_id_scope=HashScope.GLOBAL,
             extra={
@@ -242,6 +261,16 @@ def convert_text_traces_to_dataset(
                 "source_revision": options.source_revision,
                 "tokenizer_name": Path(options.tokenizer_path).name,
                 "tokenized_from_real_text": True,
+                "conversion_options": {
+                    "max_context_tokens": options.max_context_tokens,
+                    "context_overflow_policy": options.context_overflow_policy,
+                    "time_scale": options.time_scale,
+                    "max_think_time_s": options.max_think_time_s,
+                    "min_output_tokens": options.min_output_tokens,
+                    "max_output_tokens": options.max_output_tokens,
+                    "session_arrival_stagger_s": options.session_arrival_stagger_s,
+                    "priority_mode": options.priority_mode,
+                },
                 "conversion_stats": stats,
             },
         ),

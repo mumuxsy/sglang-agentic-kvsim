@@ -1,7 +1,14 @@
+import importlib.util
 import json
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.skipif(
+    importlib.util.find_spec("sglang") is None
+    or importlib.util.find_spec("sglang_simulator") is None,
+    reason="requires optional sglang and sglang-simulator runtime",
+)
 
 from sglang_agentic_kvsim.simulator import (
     EvictionPolicy,
