@@ -46,17 +46,17 @@ MODEL_KV_KIB_PER_TOKEN = {
 }
 
 MATRIX_REPORTS = {
-    "Primary Weka 4x5 (Qwen3-0.6B, 20 cells, MAE 0.273 pp)": "matrix_weka_4x5_report.json",
+    "Primary Weka 4x5 (Qwen3-0.6B, sync preset, 20 cells, MAE 0.273 pp)": "matrix_weka_4x5_report.json",
     "Qwen3.5-4B Hybrid GDN+Full (Weka 4x3, 12 cells, MAE 0.296 pp)": "qwen3_5_4b_matrix_4x3_report.json",
     "Qwen3.5-4B Hybrid x Live DeepSeek-Flash (4x2, 8 cells, MAE 0.124 pp)": "qwen3_5_4b_deepseek_flash_4x2_report.json",
     "Real Text SWE-bench OpenHands (Zero-Shot, 12 cells, MAE 0.351 pp)": "swebench_text_4x3_report.json",
     "Frozen Blind Weka (Zero Retrain, 12 cells, MAE 0.638 pp)": "blind_weka_4x3_report.json",
-    "Held-out Weka (Qwen3-0.6B, 12 cells, MAE 0.320 pp)": "heldout_weka_4x3_report.json",
-    "Long-Decode 192-tok OOD (12 cells, MAE 0.431 pp)": "long_decode_4x3_report.json",
+    "Held-out Weka (Qwen3-0.6B, sync preset, 12 cells, MAE 0.320 pp)": "heldout_weka_4x3_report.json",
+    "Long-Decode 192-tok OOD (sync preset, 12 cells, MAE 0.431 pp)": "long_decode_4x3_report.json",
     "Compaction & Branching (12 cells, 20.8% rollback)": "compaction_branch_4x3_report.json",
     "Qwen3-1.7B Second Model Matrix (12 cells)": "qwen3_1_7b_matrix_4x3_report.json",
-    "Qwen3-1.7B Held-out (12 cells, 45K cliff)": "qwen3_1_7b_heldout_4x3_report.json",
-    "Default Overlap + CUDA Graph (12 cells)": "default_overlap_cg_4x3_report.json",
+    "Qwen3-1.7B Held-out (12 cells, fails gate)": "qwen3_1_7b_heldout_4x3_report.json",
+    "Default Overlap + CUDA Graph (12 cells, fails gate)": "default_overlap_cg_4x3_report.json",
 }
 
 SPECIAL_VIEWS = [
@@ -214,15 +214,24 @@ def _base_layout(
 
 
 def _kpi_html() -> str:
-    mat = _load_json("matrix_weka_4x5_report.json")
+    audit = _load_json("fixed_preset_audit.json")
     q35 = _load_json("qwen3_5_4b_matrix_4x3_report.json")
     q35_dsf = _load_json("qwen3_5_4b_deepseek_flash_4x2_report.json")
     hc = _load_json("hicache_l1_l2_report.json")
     reg = _load_json("policy_regret_and_sensitivity.json")
     ab = _load_json("live_ab_ttft.json")
 
-    m1_v = f"{mat['matrix']['mae_pp']:.3f} pp" if mat else "N/A"
-    m1_s = "20 cells (MaxAE 2.04 pp)" if mat else ""
+    if audit:
+        default, sync = "qwen3-0.6b-rtx4090", "qwen3-0.6b-rtx4090-sync"
+        overall = audit["overall_by_eager_preset"]
+        gates = [s["passes_gate"] for s in audit["suites"] if s["preset"] != default]
+        m1_v = f"{overall[sync]['mae_pp']:.3f} pp"
+        m1_s = (
+            f"{overall[sync]['num_cells']} cells, {sum(gates)}/{len(gates)} suites pass "
+            f"(0.6B sync; default {overall[default]['mae_pp']:.3f} pp)"
+        )
+    else:
+        m1_v, m1_s = "N/A", ""
 
     m2_v = f"{q35['matrix']['mae_pp']:.3f} pp" if q35 else "N/A"
     dsf_s = f"; {q35_dsf['matrix']['mae_pp']:.3f} pp Live API" if q35_dsf else ""
@@ -253,7 +262,7 @@ def _kpi_html() -> str:
         m5_v, m5_s = "N/A", ""
 
     items = [
-        ("Primary 4x5 MAE", m1_v, m1_s),
+        ("Fixed-Preset MAE", m1_v, m1_s),
         ("Qwen3.5-4B Hybrid MAE", m2_v, m2_s),
         ("L1+L2 HiCache MAE", m3_v, m3_s),
         ("Policy Regret (±5%)", m4_v, m4_s),
