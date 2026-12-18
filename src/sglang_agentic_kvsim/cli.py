@@ -21,12 +21,12 @@ from sglang_agentic_kvsim.evaluation import (
     locate_first_divergence,
     recommend_policies_for_dataset,
     render_markdown_report,
+    render_recommendation_html,
     render_recommendation_markdown,
     run_naive_serial_lru_baseline,
     write_report_bundle,
 )
 from sglang_agentic_kvsim.presets import (
-    BUILTIN_PRESETS,
     BUILTIN_SAMPLES,
     list_presets,
     resolve_preset,
@@ -38,7 +38,6 @@ from sglang_agentic_kvsim.replay import (
     RunSummary,
 )
 from sglang_agentic_kvsim.simulator import (
-    CUSTOM_POLICY_SPECS,
     EvictionPolicy,
     PredictorConfig,
     PredictorKind,
@@ -404,6 +403,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         max_mamba_cache_size=args.max_mamba_cache_size,
         mamba_ssm_dtype=args.mamba_ssm_dtype,
         mamba_track_interval=args.mamba_track_interval,
+        hybrid_cache_checkpoints_level=args.hybrid_cache_checkpoints_level,
         memory_read_bandwidth_gb=args.memory_read_bw_gb,
         memory_write_bandwidth_gb=args.memory_write_bw_gb,
         output_mode=OutputReconciliationMode(args.output_mode),
@@ -532,6 +532,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         max_mamba_cache_size=args.max_mamba_cache_size,
         mamba_ssm_dtype=args.mamba_ssm_dtype,
         mamba_track_interval=args.mamba_track_interval,
+        hybrid_cache_checkpoints_level=args.hybrid_cache_checkpoints_level,
         client_dispatch_gap_ms=args.client_dispatch_gap_ms if args.client_dispatch_gap_ms is not None else 0.0,
         uncertainty_margin_pp=args.uncertainty_margin_pp,
         cliff_swing_threshold_pp=args.cliff_swing_threshold_pp,
@@ -547,6 +548,28 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         out_md = Path(args.output_md)
         out_md.parent.mkdir(parents=True, exist_ok=True)
         out_md.write_text(md, encoding="utf-8")
+    if args.html_report:
+        out_html = Path(args.html_report)
+        out_html.parent.mkdir(parents=True, exist_ok=True)
+        public_model_id = (
+            resolve_preset(args.preset)["public_model_id"] if getattr(args, "preset", None) else None
+        )
+        html_text = render_recommendation_html(
+            report,
+            launch_context={
+                "model_path": args.model_path,
+                "public_model_id": public_model_id,
+                "page_size": args.page_size if args.page_size is not None else 16,
+                "chunked_prefill_size": (
+                    args.chunked_prefill_size if args.chunked_prefill_size is not None else 2048
+                ),
+                "max_running_requests": args.max_running_requests,
+                "max_mamba_cache_size": args.max_mamba_cache_size,
+                "mamba_ssm_dtype": args.mamba_ssm_dtype,
+                "hybrid_cache_checkpoints_level": args.hybrid_cache_checkpoints_level,
+            },
+        )
+        out_html.write_text(html_text, encoding="utf-8")
     print(md)
     return 0
 
@@ -611,7 +634,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_demo = sub.add_parser("demo", help="Run zero-arg quickstart demo on bundled sample trace")
     p_demo.add_argument("--dataset", default="sample:weka-mini")
-    p_demo.add_argument("--preset", choices=sorted(BUILTIN_PRESETS), default="qwen3-0.6b-rtx4090")
+    p_demo.add_argument("--preset", default="qwen3-0.6b-rtx4090")
     p_demo.add_argument("--capacities", nargs="+", default=["28672", "45056", "65536"])
     p_demo.add_argument("--workers", "--max-workers", dest="workers", type=int, default=4)
     p_demo.add_argument("--no-hisim", action="store_true")
@@ -693,14 +716,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sim = sub.add_parser("simulate", help="Run pure-CPU HiSim closed-loop simulation")
     p_sim.add_argument("--dataset", required=True)
-    p_sim.add_argument("--preset", choices=sorted(BUILTIN_PRESETS), default=None)
+    p_sim.add_argument("--preset", default=None)
     p_sim.add_argument("--model-path", default=None)
     p_sim.add_argument("--tokenizer-path", default=None)
     p_sim.add_argument("--policy", choices=["lru", "slru", "tlru", "priority"], default="lru")
     p_sim.add_argument("--policy-config", default=None)
     p_sim.add_argument(
         "--custom-policy",
-        choices=sorted(CUSTOM_POLICY_SPECS),
         default=None,
     )
     p_sim.add_argument("--custom-policy-config", default=None)
@@ -721,6 +743,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--max-mamba-cache-size", type=int, default=None)
     p_sim.add_argument("--mamba-ssm-dtype", default=None)
     p_sim.add_argument("--mamba-track-interval", type=int, default=None)
+    p_sim.add_argument("--hybrid-cache-checkpoints-level", type=int, choices=[2, 3], default=None)
     p_sim.add_argument("--memory-read-bw-gb", type=float, default=None)
     p_sim.add_argument("--memory-write-bw-gb", type=float, default=None)
     p_sim.add_argument("--output-mode", choices=["fixed_history", "exact_output"], default="fixed_history")
@@ -794,7 +817,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run pure-CPU policy sweep with timing-perturbation sensitivity risk flagging",
     )
     p_rec.add_argument("--dataset", required=True)
-    p_rec.add_argument("--preset", choices=sorted(BUILTIN_PRESETS), default=None)
+    p_rec.add_argument("--preset", default=None)
     p_rec.add_argument("--model-path", default=None)
     p_rec.add_argument("--capacities", nargs="+", default=None)
     p_rec.add_argument(
@@ -813,6 +836,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--max-mamba-cache-size", type=int, default=None)
     p_rec.add_argument("--mamba-ssm-dtype", default=None)
     p_rec.add_argument("--mamba-track-interval", type=int, default=None)
+    p_rec.add_argument("--hybrid-cache-checkpoints-level", type=int, choices=[2, 3], default=None)
     p_rec.add_argument("--schedule-policy", default="fcfs")
     p_rec.add_argument("--enable-priority-scheduling", action="store_true")
     p_rec.add_argument("--enable-overlap-schedule", action="store_true")
@@ -822,6 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--workers", "--max-workers", dest="workers", type=int, default=4)
     p_rec.add_argument("--output-json", default=None)
     p_rec.add_argument("--output-md", default=None)
+    p_rec.add_argument("--html-report", default=None)
     p_rec.set_defaults(func=_cmd_recommend)
 
     return parser

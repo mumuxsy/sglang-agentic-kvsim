@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 from enum import StrEnum
 from typing import Any
 
@@ -63,6 +64,7 @@ class SimulationConfig(BaseModel):
     max_mamba_cache_size: int | None = Field(default=None, gt=0)
     mamba_ssm_dtype: str | None = None
     mamba_track_interval: int | None = Field(default=None, gt=0)
+    hybrid_cache_checkpoints_level: int | None = Field(default=None, ge=2, le=3)
     memory_read_bandwidth_gb: float | None = Field(default=None, gt=0.0)
     memory_write_bandwidth_gb: float | None = Field(default=None, gt=0.0)
     output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY
@@ -92,8 +94,10 @@ class SimulationConfig(BaseModel):
             key = self.custom_eviction_strategy.strip().lower()
             if key not in CUSTOM_POLICY_SPECS:
                 available = ", ".join(sorted(CUSTOM_POLICY_SPECS))
+                hint = difflib.get_close_matches(key, sorted(CUSTOM_POLICY_SPECS), n=1, cutoff=0.4)
+                did_you_mean = f" Did you mean '{hint[0]}'?" if hint else ""
                 raise ValueError(
-                    f"Unknown custom_eviction_strategy '{self.custom_eviction_strategy}'. "
+                    f"Unknown custom_eviction_strategy '{self.custom_eviction_strategy}'.{did_you_mean} "
                     f"Available: {available}"
                 )
             self.custom_eviction_strategy = key

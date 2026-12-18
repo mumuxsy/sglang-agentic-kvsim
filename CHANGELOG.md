@@ -16,5 +16,6 @@ All notable changes to `sglang-agentic-kvsim` are documented in this file.
 - Added plug-in custom `EvictionStrategy` prototyping harness (`priority_slru`, `trunk_slru`, `ws_srpt`, `invested_ws`) wired through SGLang's official `register_tree_core_backend` API for both offline CPU simulation and live GPU SGLang servers.
 
 ### Diagnostics, Capacity Planning & Upstream Patches
-- Added exact LRU and SHARDS miss-ratio curves (`kvsim demo --no-hisim`), timing-perturbation sensitivity risk flagging (`kvsim recommend`), first-divergence locator with automated root-cause classification, and M0/M1/M2 miss attribution (`kvsim diagnose --miss-attribution`).
-- Prepared 3 upstream-ready `.patch` bundles (`upstream_prs/`) for `sgl-project/sglang` verified against upstream `main`.
+- Added exact LRU and SHARDS miss-ratio curves (`kvsim demo --no-hisim`), timing-perturbation sensitivity risk flagging with standalone offline HTML reports (`kvsim recommend --html-report`), first-divergence locator with automated root-cause classification, and M0/M1/M2 miss attribution (`kvsim diagnose --miss-attribution`).
+- Added `--hybrid-cache-checkpoints-level` support across `SimulationConfig`, `kvsim simulate`, `kvsim recommend`, and controlled live RTX 4090 isolation benchmarks on `Qwen3.5-4B`.
+- Prepared 4 upstream-ready `.patch` bundles (`upstream_prs/`) for `sgl-project/sglang` verified against upstream `main@70dae2b0` (including `04_hisim_hybrid_mamba_pool_sizing.patch`).

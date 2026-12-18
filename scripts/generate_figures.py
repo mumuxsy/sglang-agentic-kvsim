@@ -785,6 +785,98 @@ def build_fig7_hybrid_and_custom_policies(
     return _svg_wrap(w, h, els)
 
 
+def build_fig8_hybrid_checkpoint_and_ws_srpt_ab(
+    iso_rep: dict[str, Any], ws_ab: dict[str, Any]
+) -> str:
+    w, h = 1240, 505
+    els: list[str] = [
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
+        '<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">Hybrid Checkpoint Causal Isolation (Qwen3.5-4B) &amp; Live WS-SRPT Streaming TTFT Proof</text>',
+        '<text x="36" y="54" font-size="12" fill="#475569">Left: Single-factor live RTX 4090 isolation of --hybrid-cache-checkpoints-level (2 vs 3) and --max-mamba-cache-size (MAE 0.318 pp, 3/8 exact)   |   Right: Live SSE streaming A/B (ws_srpt vs lru @ 45K)</text>',
+    ]
+
+    lx0, ly0, lw, lh = 58, 108, 560, 290
+    els.append('<text x="36" y="84" font-size="13" font-weight="700" fill="#0F172A">A. Qwen3.5-4B Single-Factor Live Hit Rate &amp; E2E (weka_eval_matrix)</text>')
+    els.append(f'<rect x="{lx0}" y="{ly0}" width="{lw}" height="{lh}" fill="#F8FAFC" rx="6"/>')
+
+    by_tag = {c["tag"]: c for c in iso_rep["cells"]}
+    ordered_bars = [
+        ("cap45056_lvl2_m96_ti256_lru", "45K L2\nLRU m96", "#94A3B8"),
+        ("cap45056_lvl3_m96_ti256_lru", "45K L3\nLRU m96", "#0284C7"),
+        ("cap45056_lvl2_m96_ti256_slru", "45K L2\nSLRU m96", "#94A3B8"),
+        ("cap45056_lvl3_m96_ti256_slru", "45K L3\nSLRU m96", "#0D9488"),
+        ("cap60048_lvl2_m96_ti256_slru", "60K L2\nSLRU m96", "#94A3B8"),
+        ("cap60048_lvl3_m32_ti256_slru", "60K L3\nSLRU m32", "#D97706"),
+        ("cap60048_lvl3_m64_ti256_slru", "60K L3\nSLRU m64", "#0D9488"),
+        ("cap60048_lvl3_m96_ti256_lru", "60K L3\nLRU m96", "#0284C7"),
+    ]
+    y_max_l = 70.0
+    for tick in range(0, 71, 10):
+        yy = ly0 + lh - (tick / y_max_l) * lh
+        els.append(f'<line x1="{lx0}" y1="{yy:.1f}" x2="{lx0 + lw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
+        els.append(f'<text x="{lx0 - 8}" y="{yy + 4:.1f}" font-size="10.5" fill="#64748B" text-anchor="end">{tick}%</text>')
+
+    slot_w = lw / len(ordered_bars)
+    for idx, (tag, lbl, col) in enumerate(ordered_bars):
+        row = by_tag[tag]
+        srv_pct = row["server_hit_rate"] * 100.0
+        sim_pct = row["sim_hit_rate"] * 100.0
+        cx = lx0 + slot_w * (idx + 0.5)
+        bw = 22.0
+        sh = (srv_pct / y_max_l) * lh
+        smh = (sim_pct / y_max_l) * lh
+        els.append(f'<rect x="{cx - bw - 1:.1f}" y="{ly0 + lh - sh:.1f}" width="{bw}" height="{sh:.1f}" rx="3" fill="{col}"/>')
+        els.append(f'<rect x="{cx + 1:.1f}" y="{ly0 + lh - smh:.1f}" width="{bw}" height="{smh:.1f}" rx="3" fill="{col}" opacity="0.45" stroke="{col}" stroke-width="1"/>')
+        els.append(f'<text x="{cx:.1f}" y="{ly0 + lh - max(sh, smh) - 6:.1f}" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">{srv_pct:.1f}%</text>')
+        e2e_s = row["server_mean_e2e_ms"] / 1000.0
+        els.append(f'<text x="{cx:.1f}" y="{ly0 + lh - max(sh, smh) - 18:.1f}" font-size="8.8" fill="#475569" text-anchor="middle">{e2e_s:.1f}s</text>')
+        parts = lbl.split("\n")
+        els.append(f'<text x="{cx:.1f}" y="{ly0 + lh + 16}" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">{_esc(parts[0])}</text>')
+        els.append(f'<text x="{cx:.1f}" y="{ly0 + lh + 29}" font-size="9" fill="#64748B" text-anchor="middle">{_esc(parts[1])}</text>')
+
+    els.append(f'<rect x="{lx0}" y="{ly0 + lh + 48}" width="12" height="12" rx="2" fill="#0D9488"/>')
+    els.append(f'<text x="{lx0 + 17}" y="{ly0 + lh + 58}" font-size="10.5" fill="#334155">Solid = Live RTX 4090 Hit % (E2E above)</text>')
+    els.append(f'<rect x="{lx0 + 255}" y="{ly0 + lh + 48}" width="12" height="12" rx="2" fill="#0D9488" opacity="0.45" stroke="#0D9488" stroke-width="1"/>')
+    els.append(f'<text x="{lx0 + 272}" y="{ly0 + lh + 58}" font-size="10.5" fill="#334155">Faded = Offline HiSim (0 retrain, MAE 0.318 pp)</text>')
+    els.append(f'<text x="{lx0}" y="{ly0 + lh + 78}" font-size="10.5" font-weight="600" fill="#0F766E">45K single-factor L2 -&gt; L3: +20.6/+25.6 pp &amp; E2E -28/-29% | 60K L3 m32 -&gt; m64 (cap 8-&gt;16): +4.45 pp</text>')
+
+    rx0, ry0, rw, rh = 684, 108, 520, 290
+    els.append('<text x="668" y="84" font-size="13" font-weight="700" fill="#0F172A">B. Plug-in WS-SRPT vs Default LRU (Live SSE Streaming A/B)</text>')
+    els.append(f'<rect x="{rx0}" y="{ry0}" width="{rw}" height="{rh}" fill="#F8FAFC" rx="6"/>')
+
+    ab = ws_ab["live_ab_summary"]
+    d = ab["delta_recommended_vs_lru"]
+    metrics = [
+        ("Cache Hit Rate", d["hit_rate_gain_pp"], f"{d['hit_rate_gain_pp']:+.2f} pp", f"{ab['baseline_lru']['hit_rate_pct']:.2f}% -> {ab['recommended']['hit_rate_pct']:.2f}%", True),
+        ("Prompt Throughput", d["throughput_gain_pct"], f"{d['throughput_gain_pct']:+.2f}%", f"{ab['baseline_lru']['throughput_prompt_tok_s']:,.0f} -> {ab['recommended']['throughput_prompt_tok_s']:,.0f} tok/s", True),
+        ("P50 TTFT Change", d["ttft_p50_change_pct"], f"{d['ttft_p50_change_pct']:+.2f}%", f"{ab['baseline_lru']['ttft_p50_ms']:.0f} -> {ab['recommended']['ttft_p50_ms']:.0f} ms", True),
+        ("Mean TTFT Change", d["ttft_mean_change_pct"], f"{d['ttft_mean_change_pct']:+.2f}%", f"{ab['baseline_lru']['ttft_mean_ms']:.0f} -> {ab['recommended']['ttft_mean_ms']:.0f} ms", True),
+        ("Mean E2E Change", d["e2e_mean_change_pct"], f"{d['e2e_mean_change_pct']:+.2f}%", f"{ab['baseline_lru']['e2e_mean_ms']:.0f} -> {ab['recommended']['e2e_mean_ms']:.0f} ms", True),
+        ("Replay Wall Time", d["duration_change_pct"], f"{d['duration_change_pct']:+.2f}%", f"{ab['baseline_lru']['duration_s']:.1f} -> {ab['recommended']['duration_s']:.1f} s", True),
+        ("P90 TTFT Trade-off", d["ttft_p90_change_pct"], f"{d['ttft_p90_change_pct']:+.2f}%", f"{ab['baseline_lru']['ttft_p90_ms']:.0f} -> {ab['recommended']['ttft_p90_ms']:.0f} ms", False),
+    ]
+    zero_x = rx0 + 368.0
+    scale_px = 9.5
+    els.append(f'<line x1="{zero_x:.1f}" y1="{ry0 + 12}" x2="{zero_x:.1f}" y2="{ry0 + rh - 14}" stroke="#475569" stroke-width="1.2" stroke-dasharray="4,3"/>')
+    row_h = (rh - 24) / len(metrics)
+    for idx, (m_name, val, delta_lbl, detail, is_good) in enumerate(metrics):
+        cy = ry0 + 16 + row_h * (idx + 0.5)
+        bar_len = min(135.0, abs(val) * scale_px)
+        bar_col = "#0D9488" if is_good else "#D97706"
+        bx = zero_x if val >= 0 else zero_x - bar_len
+        els.append(f'<text x="{rx0 + 10}" y="{cy - 2:.1f}" font-size="11" font-weight="600" fill="#1E293B">{_esc(m_name)}</text>')
+        els.append(f'<text x="{rx0 + 10}" y="{cy + 11:.1f}" font-size="9.2" fill="#64748B">{_esc(detail)}</text>')
+        els.append(f'<rect x="{bx:.1f}" y="{cy - 9:.1f}" width="{max(4.0, bar_len):.1f}" height="18" rx="3" fill="{bar_col}"/>')
+        if val >= 0:
+            els.append(f'<text x="{bx + max(4.0, bar_len) + 6:.1f}" y="{cy + 4:.1f}" font-size="10.5" font-weight="700" fill="{bar_col}">{_esc(delta_lbl)}</text>')
+        else:
+            els.append(f'<text x="{bx - 6:.1f}" y="{cy + 4:.1f}" font-size="10.5" font-weight="700" fill="{bar_col}" text-anchor="end">{_esc(delta_lbl)}</text>')
+
+    els.append(f'<text x="{rx0}" y="{ry0 + rh + 24}" font-size="10.5" font-weight="600" fill="#0F172A">Zero client priority headers | 2 interleaved rounds (LRU/WS-SRPT/WS-SRPT/LRU, 0 failed turns)</text>')
+    els.append(f'<text x="{rx0}" y="{ry0 + rh + 43}" font-size="10.5" fill="#475569">WS-SRPT wins both rounds (+3.55 pp / +2.75 pp), cutting median TTFT 697 ms (-12.62%) with +1.27% P90 tail.</text>')
+    return _svg_wrap(w, h, els)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate vector SVG figures directly from verified JSON reports.")
     parser.add_argument("--reports-dir", required=True)
@@ -822,6 +914,8 @@ def main() -> int:
     ld_m = json.loads((rdir / "long_decode_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
     q35_weka = json.loads((rdir / "qwen3_5_4b_matrix_4x3_report.json").read_text(encoding="utf-8"))
     q35_dsf = json.loads((rdir / "qwen3_5_4b_deepseek_flash_4x2_report.json").read_text(encoding="utf-8"))
+    q35_iso = json.loads((rdir / "qwen3_5_hybrid_checkpoint_isolation.json").read_text(encoding="utf-8"))
+    ws_ab = json.loads((rdir / "live_ab_ws_srpt_ttft.json").read_text(encoding="utf-8"))
     pg_gen = json.loads((rdir / "page_and_chunk_generalization.json").read_text(encoding="utf-8"))
     custom_rep = json.loads((rdir / "custom_policy_prototyping.json").read_text(encoding="utf-8"))
     custom_only = [v for v in custom_rep.get("live_gpu_verifications", []) if v.get("kind") == "custom"]
@@ -878,6 +972,12 @@ def main() -> int:
             "sub": "24 linear + 8 full layers (12 cells, 7/12 exact 0.000 pp)",
             "mae_pp": q35_weka["matrix"]["mae_pp"],
             "max_ae_pp": q35_weka["matrix"]["max_abs_error_pp"],
+        },
+        {
+            "label": "Qwen3.5-4B Checkpoint & Mamba Isolation",
+            "sub": f"level 2 vs 3 & mamba 32/64/96 ({q35_iso['num_cells']} cells, {q35_iso['exact_zero_cells']}/{q35_iso['num_cells']} exact)",
+            "mae_pp": q35_iso["overall_mae_pp"],
+            "max_ae_pp": q35_iso["overall_max_abs_err_pp"],
         },
         {
             "label": "Qwen3-0.6B Held-out 4x3 (Zero Retrain)",
@@ -959,7 +1059,10 @@ def main() -> int:
     (odir / "fig7_hybrid_qwen35_and_custom_policies.svg").write_text(
         build_fig7_hybrid_and_custom_policies(q35_weka, custom_rep), encoding="utf-8"
     )
-    print(f"Generated 7 vector SVG figures in {odir} (generalization suites={len(suites)}).")
+    (odir / "fig8_hybrid_checkpoint_and_ws_srpt_ab.svg").write_text(
+        build_fig8_hybrid_checkpoint_and_ws_srpt_ab(q35_iso, ws_ab), encoding="utf-8"
+    )
+    print(f"Generated 8 vector SVG figures in {odir} (generalization suites={len(suites)}).")
     return 0
 
 

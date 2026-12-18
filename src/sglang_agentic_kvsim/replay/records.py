@@ -35,6 +35,7 @@ class EffectiveServerConfig(BaseModel):
     max_mamba_cache_size: int | None = None
     mamba_ssm_dtype: str | None = None
     mamba_track_interval: int | None = None
+    hybrid_cache_checkpoints_level: int | None = None
 
 
 class PrometheusSnapshot(BaseModel):

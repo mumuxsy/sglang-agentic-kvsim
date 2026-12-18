@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 import json
 from dataclasses import asdict, dataclass
 from importlib import resources
@@ -12,6 +13,7 @@ class ModelPreset:
     name: str
     description: str
     model_subpath: str
+    public_model_id: str
     predictor_kind: str
     profile_filename: str | None
     page_size: int = 16
@@ -29,6 +31,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         name="qwen3-0.6b-rtx4090",
         description="Qwen3-0.6B eager on RTX 4090 (CUDA-Event calibrated, page_size=16)",
         model_subpath="models/qwen3_0_6b",
+        public_model_id="Qwen/Qwen3-0.6B",
         predictor_kind="calibrated_ml",
         profile_filename="qwen3_0_6b_rtx4090_event_latency.json",
         page_size=16,
@@ -40,6 +43,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         name="qwen3-0.6b-rtx4090-sync",
         description="Qwen3-0.6B eager on RTX 4090 (sync-calibrated primary 4x5/heldout benchmark profile)",
         model_subpath="models/qwen3_0_6b",
+        public_model_id="Qwen/Qwen3-0.6B",
         predictor_kind="calibrated_ml",
         profile_filename="qwen3_0_6b_rtx4090_latency.json",
         page_size=16,
@@ -51,6 +55,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         name="qwen3-0.6b-rtx4090-overlap-cg",
         description="Qwen3-0.6B default overlap + CUDA Graph on RTX 4090 (CUDA-Event calibrated)",
         model_subpath="models/qwen3_0_6b",
+        public_model_id="Qwen/Qwen3-0.6B",
         predictor_kind="calibrated_ml",
         profile_filename="qwen3_0_6b_rtx4090_overlap_cg_event_latency.json",
         page_size=16,
@@ -62,6 +67,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         name="qwen3-1.7b-rtx4090",
         description="Qwen3-1.7B eager on RTX 4090 (CUDA-Event calibrated, page_size=16)",
         model_subpath="models/qwen3_1_7b",
+        public_model_id="Qwen/Qwen3-1.7B",
         predictor_kind="calibrated_ml",
         profile_filename="qwen3_1_7b_rtx4090_event_latency.json",
         page_size=16,
@@ -73,6 +79,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         name="qwen3.5-4b-rtx4090",
         description="Qwen3.5-4B Hybrid Gated DeltaNet + Full Attention (24 linear + 8 full, 262K native) on RTX 4090",
         model_subpath="models/qwen3_5_4b",
+        public_model_id="Qwen/Qwen3.5-4B",
         predictor_kind="calibrated_ml",
         profile_filename="qwen3_5_4b_rtx4090_event_latency.json",
         page_size=16,
@@ -88,6 +95,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         name="qwen3-256k-cpu",
         description="28-layer 256K-context config-only linear scaling fixture (no weights needed; 1M slots = 256 GiB Qwen3-32B KV equiv)",
         model_subpath="models/qwen3_256k",
+        public_model_id="Qwen/Qwen3-32B",
         predictor_kind="linear",
         profile_filename=None,
         page_size=16,
@@ -122,6 +130,11 @@ def resolve_sample_path(source: str | Path) -> Path | str:
         if not target.is_file():
             raise FileNotFoundError(f"Bundled sample '{source}' missing at {target}")
         return target
+    if source.startswith("sample:"):
+        available = ", ".join(sorted(BUILTIN_SAMPLES))
+        hint = difflib.get_close_matches(source, sorted(BUILTIN_SAMPLES), n=1, cutoff=0.45)
+        did_you_mean = f" Did you mean '{hint[0]}'?" if hint else ""
+        raise ValueError(f"Unknown sample URI '{source}'.{did_you_mean} Available samples: {available}")
     return source
 
 
@@ -144,7 +157,9 @@ def list_presets() -> list[dict[str, Any]]:
 def resolve_preset(name: str) -> dict[str, Any]:
     if name not in BUILTIN_PRESETS:
         available = ", ".join(sorted(BUILTIN_PRESETS))
-        raise ValueError(f"Unknown preset '{name}'. Available presets: {available}")
+        hint = difflib.get_close_matches(name, sorted(BUILTIN_PRESETS), n=1, cutoff=0.4)
+        did_you_mean = f" Did you mean '{hint[0]}'?" if hint else ""
+        raise ValueError(f"Unknown preset '{name}'.{did_you_mean} Available presets: {available}")
     preset = BUILTIN_PRESETS[name]
     root = _assets_root()
     model_dir = root / preset.model_subpath
@@ -164,6 +179,7 @@ def resolve_preset(name: str) -> dict[str, Any]:
         "name": preset.name,
         "description": preset.description,
         "model_path": str(model_dir),
+        "public_model_id": preset.public_model_id,
         "predictor_kind": preset.predictor_kind,
         "predictor_artifact": str(profile_path) if profile_path is not None else None,
         "page_size": preset.page_size,

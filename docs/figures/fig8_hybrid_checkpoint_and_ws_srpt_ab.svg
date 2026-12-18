@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="505" viewBox="0 0 1240 505" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1240" height="505" fill="#FFFFFF"/>
+<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">Hybrid Checkpoint Causal Isolation (Qwen3.5-4B) &amp; Live WS-SRPT Streaming TTFT Proof</text>
+<text x="36" y="54" font-size="12" fill="#475569">Left: Single-factor live RTX 4090 isolation of --hybrid-cache-checkpoints-level (2 vs 3) and --max-mamba-cache-size (MAE 0.318 pp, 3/8 exact)   |   Right: Live SSE streaming A/B (ws_srpt vs lru @ 45K)</text>
+<text x="36" y="84" font-size="13" font-weight="700" fill="#0F172A">A. Qwen3.5-4B Single-Factor Live Hit Rate &amp; E2E (weka_eval_matrix)</text>
+<rect x="58" y="108" width="560" height="290" fill="#F8FAFC" rx="6"/>
+<line x1="58" y1="398.0" x2="618" y2="398.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="402.0" font-size="10.5" fill="#64748B" text-anchor="end">0%</text>
+<line x1="58" y1="356.6" x2="618" y2="356.6" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="360.6" font-size="10.5" fill="#64748B" text-anchor="end">10%</text>
+<line x1="58" y1="315.1" x2="618" y2="315.1" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="319.1" font-size="10.5" fill="#64748B" text-anchor="end">20%</text>
+<line x1="58" y1="273.7" x2="618" y2="273.7" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="277.7" font-size="10.5" fill="#64748B" text-anchor="end">30%</text>
+<line x1="58" y1="232.3" x2="618" y2="232.3" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="236.3" font-size="10.5" fill="#64748B" text-anchor="end">40%</text>
+<line x1="58" y1="190.9" x2="618" y2="190.9" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="194.9" font-size="10.5" fill="#64748B" text-anchor="end">50%</text>
+<line x1="58" y1="149.4" x2="618" y2="149.4" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="153.4" font-size="10.5" fill="#64748B" text-anchor="end">60%</text>
+<line x1="58" y1="108.0" x2="618" y2="108.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="50" y="112.0" font-size="10.5" fill="#64748B" text-anchor="end">70%</text>
+<rect x="70.0" y="305.6" width="22.0" height="92.4" rx="3" fill="#94A3B8"/>
+<rect x="94.0" y="302.4" width="22.0" height="95.6" rx="3" fill="#94A3B8" opacity="0.45" stroke="#94A3B8" stroke-width="1"/>
+<text x="93.0" y="296.4" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">22.3%</text>
+<text x="93.0" y="284.4" font-size="8.8" fill="#475569" text-anchor="middle">19.5s</text>
+<text x="93.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">45K L2</text>
+<text x="93.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">LRU m96</text>
+<rect x="140.0" y="199.7" width="22.0" height="198.3" rx="3" fill="#0284C7"/>
+<rect x="164.0" y="201.2" width="22.0" height="196.8" rx="3" fill="#0284C7" opacity="0.45" stroke="#0284C7" stroke-width="1"/>
+<text x="163.0" y="193.7" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">47.9%</text>
+<text x="163.0" y="181.7" font-size="8.8" fill="#475569" text-anchor="middle">13.9s</text>
+<text x="163.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">45K L3</text>
+<text x="163.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">LRU m96</text>
+<rect x="210.0" y="281.0" width="22.0" height="117.0" rx="3" fill="#94A3B8"/>
+<rect x="234.0" y="281.0" width="22.0" height="117.0" rx="3" fill="#94A3B8" opacity="0.45" stroke="#94A3B8" stroke-width="1"/>
+<text x="233.0" y="275.0" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">28.2%</text>
+<text x="233.0" y="263.0" font-size="8.8" fill="#475569" text-anchor="middle">19.0s</text>
+<text x="233.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">45K L2</text>
+<text x="233.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">SLRU m96</text>
+<rect x="280.0" y="195.8" width="22.0" height="202.2" rx="3" fill="#0D9488"/>
+<rect x="304.0" y="195.8" width="22.0" height="202.2" rx="3" fill="#0D9488" opacity="0.45" stroke="#0D9488" stroke-width="1"/>
+<text x="303.0" y="189.8" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">48.8%</text>
+<text x="303.0" y="177.8" font-size="8.8" fill="#475569" text-anchor="middle">13.7s</text>
+<text x="303.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">45K L3</text>
+<text x="303.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">SLRU m96</text>
+<rect x="350.0" y="285.2" width="22.0" height="112.8" rx="3" fill="#94A3B8"/>
+<rect x="374.0" y="285.2" width="22.0" height="112.8" rx="3" fill="#94A3B8" opacity="0.45" stroke="#94A3B8" stroke-width="1"/>
+<text x="373.0" y="279.2" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">27.2%</text>
+<text x="373.0" y="267.2" font-size="8.8" fill="#475569" text-anchor="middle">18.7s</text>
+<text x="373.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">60K L2</text>
+<text x="373.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">SLRU m96</text>
+<rect x="420.0" y="181.0" width="22.0" height="217.0" rx="3" fill="#D97706"/>
+<rect x="444.0" y="184.7" width="22.0" height="213.3" rx="3" fill="#D97706" opacity="0.45" stroke="#D97706" stroke-width="1"/>
+<text x="443.0" y="175.0" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">52.4%</text>
+<text x="443.0" y="163.0" font-size="8.8" fill="#475569" text-anchor="middle">12.8s</text>
+<text x="443.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">60K L3</text>
+<text x="443.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">SLRU m32</text>
+<rect x="490.0" y="162.5" width="22.0" height="235.5" rx="3" fill="#0D9488"/>
+<rect x="514.0" y="161.9" width="22.0" height="236.1" rx="3" fill="#0D9488" opacity="0.45" stroke="#0D9488" stroke-width="1"/>
+<text x="513.0" y="155.9" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">56.8%</text>
+<text x="513.0" y="143.9" font-size="8.8" fill="#475569" text-anchor="middle">12.0s</text>
+<text x="513.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">60K L3</text>
+<text x="513.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">SLRU m64</text>
+<rect x="560.0" y="161.6" width="22.0" height="236.4" rx="3" fill="#0284C7"/>
+<rect x="584.0" y="162.9" width="22.0" height="235.1" rx="3" fill="#0284C7" opacity="0.45" stroke="#0284C7" stroke-width="1"/>
+<text x="583.0" y="155.6" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">57.1%</text>
+<text x="583.0" y="143.6" font-size="8.8" fill="#475569" text-anchor="middle">12.0s</text>
+<text x="583.0" y="414" font-size="9.5" font-weight="600" fill="#1E293B" text-anchor="middle">60K L3</text>
+<text x="583.0" y="427" font-size="9" fill="#64748B" text-anchor="middle">LRU m96</text>
+<rect x="58" y="446" width="12" height="12" rx="2" fill="#0D9488"/>
+<text x="75" y="456" font-size="10.5" fill="#334155">Solid = Live RTX 4090 Hit % (E2E above)</text>
+<rect x="313" y="446" width="12" height="12" rx="2" fill="#0D9488" opacity="0.45" stroke="#0D9488" stroke-width="1"/>
+<text x="330" y="456" font-size="10.5" fill="#334155">Faded = Offline HiSim (0 retrain, MAE 0.318 pp)</text>
+<text x="58" y="476" font-size="10.5" font-weight="600" fill="#0F766E">45K single-factor L2 -&gt; L3: +20.6/+25.6 pp &amp; E2E -28/-29% | 60K L3 m32 -&gt; m64 (cap 8-&gt;16): +4.45 pp</text>
+<text x="668" y="84" font-size="13" font-weight="700" fill="#0F172A">B. Plug-in WS-SRPT vs Default LRU (Live SSE Streaming A/B)</text>
+<rect x="684" y="108" width="520" height="290" fill="#F8FAFC" rx="6"/>
+<line x1="1052.0" y1="120" x2="1052.0" y2="384" stroke="#475569" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="694" y="141.0" font-size="11" font-weight="600" fill="#1E293B">Cache Hit Rate</text>
+<text x="694" y="154.0" font-size="9.2" fill="#64748B">49.43% -&gt; 52.57%</text>
+<rect x="1052.0" y="134.0" width="29.9" height="18" rx="3" fill="#0D9488"/>
+<text x="1087.9" y="147.0" font-size="10.5" font-weight="700" fill="#0D9488">+3.15 pp</text>
+<text x="694" y="179.0" font-size="11" font-weight="600" fill="#1E293B">Prompt Throughput</text>
+<text x="694" y="192.0" font-size="9.2" fill="#64748B">14,474 -&gt; 15,222 tok/s</text>
+<rect x="1052.0" y="172.0" width="49.1" height="18" rx="3" fill="#0D9488"/>
+<text x="1107.1" y="185.0" font-size="10.5" font-weight="700" fill="#0D9488">+5.17%</text>
+<text x="694" y="217.0" font-size="11" font-weight="600" fill="#1E293B">P50 TTFT Change</text>
+<text x="694" y="230.0" font-size="9.2" fill="#64748B">5522 -&gt; 4825 ms</text>
+<rect x="932.1" y="210.0" width="119.9" height="18" rx="3" fill="#0D9488"/>
+<text x="926.1" y="223.0" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="end">-12.62%</text>
+<text x="694" y="255.0" font-size="11" font-weight="600" fill="#1E293B">Mean TTFT Change</text>
+<text x="694" y="268.0" font-size="9.2" fill="#64748B">6880 -&gt; 6640 ms</text>
+<rect x="1018.8" y="248.0" width="33.2" height="18" rx="3" fill="#0D9488"/>
+<text x="1012.8" y="261.0" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="end">-3.49%</text>
+<text x="694" y="293.0" font-size="11" font-weight="600" fill="#1E293B">Mean E2E Change</text>
+<text x="694" y="306.0" font-size="9.2" fill="#64748B">8159 -&gt; 7868 ms</text>
+<rect x="1018.0" y="286.0" width="34.0" height="18" rx="3" fill="#0D9488"/>
+<text x="1012.0" y="299.0" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="end">-3.58%</text>
+<text x="694" y="331.0" font-size="11" font-weight="600" fill="#1E293B">Replay Wall Time</text>
+<text x="694" y="344.0" font-size="9.2" fill="#64748B">178.9 -&gt; 170.1 s</text>
+<rect x="1005.3" y="324.0" width="46.7" height="18" rx="3" fill="#0D9488"/>
+<text x="999.3" y="337.0" font-size="10.5" font-weight="700" fill="#0D9488" text-anchor="end">-4.91%</text>
+<text x="694" y="369.0" font-size="11" font-weight="600" fill="#1E293B">P90 TTFT Trade-off</text>
+<text x="694" y="382.0" font-size="9.2" fill="#64748B">15670 -&gt; 15870 ms</text>
+<rect x="1052.0" y="362.0" width="12.1" height="18" rx="3" fill="#D97706"/>
+<text x="1070.1" y="375.0" font-size="10.5" font-weight="700" fill="#D97706">+1.27%</text>
+<text x="684" y="422" font-size="10.5" font-weight="600" fill="#0F172A">Zero client priority headers | 2 interleaved rounds (LRU/WS-SRPT/WS-SRPT/LRU, 0 failed turns)</text>
+<text x="684" y="441" font-size="10.5" fill="#475569">WS-SRPT wins both rounds (+3.55 pp / +2.75 pp), cutting median TTFT 697 ms (-12.62%) with +1.27% P90 tail.</text>
+</svg>

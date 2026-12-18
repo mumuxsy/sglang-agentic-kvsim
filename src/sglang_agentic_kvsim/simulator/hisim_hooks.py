@@ -104,6 +104,8 @@ def _server_args(config: SimulationConfig):
         fields["mamba_ssm_dtype"] = config.mamba_ssm_dtype
     if config.mamba_track_interval is not None:
         fields["mamba_track_interval"] = config.mamba_track_interval
+    if config.hybrid_cache_checkpoints_level is not None:
+        fields["hybrid_cache_checkpoints_level"] = config.hybrid_cache_checkpoints_level
     fields.update(
         device="cpu",
         load_format="dummy",

@@ -60,6 +60,7 @@ MATRIX_REPORTS = {
 }
 
 SPECIAL_VIEWS = [
+    "Qwen3.5-4B Hybrid Checkpoint & Mamba Isolation (Live RTX 4090)",
     "Multi-Page (1/16/64) & Multi-Chunk (1K-4K) Generalization",
     "Plug-in Custom Eviction Policies (Live RTX 4090)",
     "Cross-Config Robustness (LPM / Priority / page=1)",
@@ -241,18 +242,13 @@ def _kpi_html() -> str:
     if ab:
         d = ab["live_ab_summary"]["delta_recommended_vs_lru"]
         m5_v = f"{d['ttft_mean_change_pct']:.2f}% TTFT"
-        cp_rep = _load_json("custom_policy_prototyping.json")
-        ws_gain_str = ""
-        if cp_rep:
-            m45 = {
-                v["policy"]: v
-                for v in cp_rep.get("live_gpu_verifications", [])
-                if v.get("dataset_name") == "weka_eval_matrix" and int(v.get("capacity", 0)) == 45056
-            }
-            if "ws_srpt" in m45 and "lru" in m45:
-                ws_gain_pp = (m45["ws_srpt"]["server_hit_rate"] - m45["lru"]["server_hit_rate"]) * 100.0
-                ws_gain_str = f"; WS-SRPT +{ws_gain_pp:.2f} pp"
-        m5_s = f"+{d['hit_rate_gain_pp']:.2f} pp hit{ws_gain_str}"
+        ws_ab = _load_json("live_ab_ws_srpt_ttft.json")
+        if ws_ab:
+            wd = ws_ab["live_ab_summary"]["delta_recommended_vs_lru"]
+            ws_gain_str = f"; WS-SRPT +{wd['hit_rate_gain_pp']:.2f} pp / {wd['ttft_p50_change_pct']:.1f}% P50"
+        else:
+            ws_gain_str = ""
+        m5_s = f"SLRU +{d['hit_rate_gain_pp']:.2f} pp{ws_gain_str}"
     else:
         m5_v, m5_s = "N/A", ""
 
@@ -416,23 +412,135 @@ def _render_systems_impact_view():
     )
 
     ab_banner = ""
+    parts: list[str] = []
     if ab:
         s = ab["live_ab_summary"]
         d = s["delta_recommended_vs_lru"]
-        ab_banner = (
+        parts.append(
             f"<div class='kv-diag-bar'>"
-            f"<strong>Live RTX 4090 Streaming A/B Proof (weka_eval_matrix @ 61,440):</strong> "
-            f"<code>kvsim recommend</code> selected <strong>SLRU</strong> over LRU in 37.1s on CPU "
+            f"<strong>Live RTX 4090 Streaming A/B #1 (SLRU vs LRU @ 61,440):</strong> "
+            f"<code>kvsim recommend</code> selected <strong>SLRU</strong> in 37.1s on CPU "
             f"(~{s['decision_speedup_vs_gpu_sweep']:.1f}x est. vs 4-policy GPU sweep) -> "
             f"Hit Rate <strong>+{d['hit_rate_gain_pp']:.2f} pp</strong> ({s['baseline_lru']['hit_rate_pct']:.2f}% -> {s['recommended']['hit_rate_pct']:.2f}%), "
             f"Mean TTFT <strong>{d['ttft_mean_change_pct']:.2f}%</strong> ({s['baseline_lru']['ttft_mean_ms']:.0f} -> {s['recommended']['ttft_mean_ms']:.0f} ms), "
             f"Mean E2E <strong>{d['e2e_mean_change_pct']:.2f}%</strong>, Prompt Throughput <strong>+{d['throughput_gain_pct']:.2f}%</strong>"
             f"</div>"
         )
+    ws_ab = _load_json("live_ab_ws_srpt_ttft.json")
+    if ws_ab:
+        ws = ws_ab["live_ab_summary"]
+        wd = ws["delta_recommended_vs_lru"]
+        parts.append(
+            f"<div class='kv-diag-bar'>"
+            f"<strong>Live RTX 4090 Streaming A/B #2 (Zero-Header Plug-in WS-SRPT vs LRU @ 45,056):</strong> "
+            f"Hit Rate <strong>+{wd['hit_rate_gain_pp']:.2f} pp</strong> ({ws['baseline_lru']['hit_rate_pct']:.2f}% -> {ws['recommended']['hit_rate_pct']:.2f}%), "
+            f"P50 TTFT <strong>{wd['ttft_p50_change_pct']:.2f}%</strong> ({ws['baseline_lru']['ttft_p50_ms']:.0f} -> {ws['recommended']['ttft_p50_ms']:.0f} ms), "
+            f"Mean TTFT <strong>{wd['ttft_mean_change_pct']:.2f}%</strong>, "
+            f"Mean E2E <strong>{wd['e2e_mean_change_pct']:.2f}%</strong>, "
+            f"Prompt Throughput <strong>+{wd['throughput_gain_pct']:.2f}%</strong> (P90 TTFT {wd['ttft_p90_change_pct']:+.2f}%)"
+            f"</div>"
+        )
+    ab_banner = "".join(parts)
     return ab_banner, fig_reg, fig_col
 
 
 def _render_matrix_view(dataset_choice: str):
+    if dataset_choice == "Qwen3.5-4B Hybrid Checkpoint & Mamba Isolation (Live RTX 4090)":
+        iso = _load_json("qwen3_5_hybrid_checkpoint_isolation.json")
+        if not iso:
+            empty = go.Figure()
+            empty.update_layout(**_base_layout("Qwen3.5-4B hybrid isolation report not available"))
+            return empty, empty, empty, []
+        rows = iso["cells"]
+        labels = [
+            f"{r['max_total_tokens']//1000}K L{r['hybrid_cache_checkpoints_level']} m{r['max_mamba_cache_size']} {r['policy']}"
+            for r in rows
+        ]
+        fig_curve = go.Figure()
+        fig_curve.add_trace(
+            go.Bar(
+                name="Live RTX 4090 Hit (%)",
+                x=labels,
+                y=[r["server_hit_rate"] * 100.0 for r in rows],
+                marker_color="#0284C7",
+            )
+        )
+        fig_curve.add_trace(
+            go.Bar(
+                name="Offline HiSim Hit (%)",
+                x=labels,
+                y=[r["sim_hit_rate"] * 100.0 for r in rows],
+                marker_color="#0D9488",
+            )
+        )
+        fig_curve.update_layout(
+            **_base_layout(
+                f"Qwen3.5-4B Hybrid Checkpoint (L2 vs L3) & Mamba Pool Isolation (MAE {iso['overall_mae_pp']:.4f} pp, {iso['exact_zero_cells']}/{iso['num_cells']} exact)",
+                height=400,
+                margin={"l": 56, "r": 24, "t": 48, "b": 92},
+            ),
+            barmode="group",
+            yaxis_title="Cache Hit Rate (%)",
+        )
+        fig_err = go.Figure(
+            go.Bar(
+                x=labels,
+                y=[r["server_mean_e2e_ms"] / 1000.0 for r in rows],
+                marker_color=[
+                    "#0D9488" if r["hybrid_cache_checkpoints_level"] == 3 else "#94A3B8"
+                    for r in rows
+                ],
+                text=[f"{r['server_mean_e2e_ms']/1000.0:.2f}s" for r in rows],
+                textposition="outside",
+            )
+        )
+        fig_err.update_layout(
+            **_base_layout(
+                "Live RTX 4090 Mean Request E2E Latency (45K L2->L3: -28/-29%; 60K joint: -35.7%)",
+                height=400,
+                margin={"l": 56, "r": 24, "t": 48, "b": 92},
+            ),
+            yaxis_title="Mean E2E Latency (s)",
+        )
+        cpu_pts = iso.get("cpu_262k_isolation") or []
+        fig_ab = go.Figure()
+        if cpu_pts:
+            c_lbls = [
+                f"{p['dataset_name']} L{p['hybrid_cache_checkpoints_level']} ti={p['mamba_track_interval']}"
+                for p in cpu_pts
+            ]
+            fig_ab.add_trace(
+                go.Bar(
+                    x=c_lbls,
+                    y=[p["sim_hit_rate"] * 100.0 for p in cpu_pts],
+                    marker_color=[
+                        "#0D9488" if p["hybrid_cache_checkpoints_level"] == 3 else "#94A3B8"
+                        for p in cpu_pts
+                    ],
+                    text=[f"{p['sim_hit_rate']*100:.2f}%" for p in cpu_pts],
+                    textposition="outside",
+                )
+            )
+        fig_ab.update_layout(
+            **_base_layout("Pure-CPU 262K Single-Factor Isolation (L2 vs L3 & track_interval 256 vs 64)", height=310),
+            yaxis_title="Offline Sim Hit Rate (%)",
+            yaxis_range=[0, 96],
+        )
+        table = [
+            [
+                f"L{r['hybrid_cache_checkpoints_level']} / mamba={r['max_mamba_cache_size']} / {r['policy'].upper()}",
+                f"{r['max_total_tokens']:,} KV slots",
+                f"{r['server_hit_rate']*100:.2f}%",
+                f"{r['sim_hit_rate']*100:.2f}%",
+                f"{r['signed_diff_pp']:+.4f} pp",
+                f"{r['abs_err_pp']:.4f} pp",
+                f"{r['server_mean_e2e_ms']:.1f} ms | {(r.get('root_cause') or {}).get('category', 'N/A')}",
+                "PASS" if r["abs_err_pp"] <= 5.0 and r.get("integrity_ok", True) else "FAIL",
+            ]
+            for r in rows
+        ]
+        return fig_curve, fig_err, fig_ab, table
+
     if dataset_choice == "Cross-Config Robustness (LPM / Priority / page=1)":
         cross = _load_json("cross_config_verification.json")
         if not cross:
@@ -1347,7 +1455,7 @@ def build_demo() -> gr.Blocks:
                 ds_selector = gr.Dropdown(
                     choices=matrix_choices + SPECIAL_VIEWS,
                     value=default_choice,
-                    label="Verified RTX 4090 Ground Truth Suite (224 Live Records / 189 Matrix Cells)",
+                    label="Verified RTX 4090 Ground Truth Suite (236 Live Records / 197 Matrix Cells)",
                 )
                 with gr.Row():
                     curve_plot = gr.Plot(value=init_curve, show_label=False)

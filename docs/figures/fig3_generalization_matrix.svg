@@ -1,23 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="922" viewBox="0 0 1260 922" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
-<rect x="0" y="0" width="1260" height="922" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="974" viewBox="0 0 1260 974" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1260" height="974" fill="#FFFFFF"/>
 <text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">Cross-Corpus, Multi-Model, L1+L2 HiCache &amp; Config Generalization (Live RTX 4090)</text>
 <text x="36" y="54" font-size="12" fill="#475569">Bars = Mean Absolute Error (MAE, pp)   |   Diamonds = Worst single-cell error (MaxAE, pp)   |   Dashed lines = 0.3 pp Stretch, 1.0 pp Excellence, and 2.0 / 5.0 pp Gates</text>
-<line x1="405.0" y1="84" x2="405.0" y2="862" stroke="#E2E8F0" stroke-width="1.1"/>
-<text x="405.0" y="884" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">0.0 pp</text>
-<line x1="425.6" y1="84" x2="425.6" y2="862" stroke="#7C3AED" stroke-width="1.1" stroke-dasharray="5,3"/>
+<line x1="405.0" y1="84" x2="405.0" y2="914" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="405.0" y="936" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">0.0 pp</text>
+<line x1="425.6" y1="84" x2="425.6" y2="914" stroke="#7C3AED" stroke-width="1.1" stroke-dasharray="5,3"/>
 <text x="425.6" y="79" font-size="10.5" font-weight="600" fill="#7C3AED" text-anchor="middle">0.3 pp</text>
-<line x1="473.8" y1="84" x2="473.8" y2="862" stroke="#059669" stroke-width="1.6" stroke-dasharray="5,3"/>
-<text x="473.8" y="884" font-size="11" font-weight="600" fill="#059669" text-anchor="middle">1.0 pp</text>
-<line x1="542.5" y1="84" x2="542.5" y2="862" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5,3"/>
-<text x="542.5" y="884" font-size="11" font-weight="600" fill="#DC2626" text-anchor="middle">2.0 pp</text>
-<line x1="680.0" y1="84" x2="680.0" y2="862" stroke="#E2E8F0" stroke-width="1.1"/>
-<text x="680.0" y="884" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">4.0 pp</text>
-<line x1="748.8" y1="84" x2="748.8" y2="862" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5,3"/>
-<text x="748.8" y="884" font-size="11" font-weight="600" fill="#DC2626" text-anchor="middle">5.0 pp</text>
-<line x1="817.5" y1="84" x2="817.5" y2="862" stroke="#E2E8F0" stroke-width="1.1"/>
-<text x="817.5" y="884" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">6.0 pp</text>
-<line x1="955.0" y1="84" x2="955.0" y2="862" stroke="#E2E8F0" stroke-width="1.1"/>
-<text x="955.0" y="884" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">8.0 pp</text>
+<line x1="473.8" y1="84" x2="473.8" y2="914" stroke="#059669" stroke-width="1.6" stroke-dasharray="5,3"/>
+<text x="473.8" y="936" font-size="11" font-weight="600" fill="#059669" text-anchor="middle">1.0 pp</text>
+<line x1="542.5" y1="84" x2="542.5" y2="914" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5,3"/>
+<text x="542.5" y="936" font-size="11" font-weight="600" fill="#DC2626" text-anchor="middle">2.0 pp</text>
+<line x1="680.0" y1="84" x2="680.0" y2="914" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="680.0" y="936" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">4.0 pp</text>
+<line x1="748.8" y1="84" x2="748.8" y2="914" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5,3"/>
+<text x="748.8" y="936" font-size="11" font-weight="600" fill="#DC2626" text-anchor="middle">5.0 pp</text>
+<line x1="817.5" y1="84" x2="817.5" y2="914" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="817.5" y="936" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">6.0 pp</text>
+<line x1="955.0" y1="84" x2="955.0" y2="914" stroke="#E2E8F0" stroke-width="1.1"/>
+<text x="955.0" y="936" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">8.0 pp</text>
 <text x="391" y="108" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Qwen3.5-4B Hybrid x Live DeepSeek-Flash</text>
 <text x="391" y="123" font-size="10.5" fill="#64748B" text-anchor="end">156 live Dec-2026 coding turns (8 cells, zero retrain)</text>
 <rect x="405" y="98" width="550" height="21" rx="4" fill="#F8FAFC"/>
@@ -66,76 +66,84 @@
 <polygon points="459.2,362.5 465.2,368.5 459.2,374.5 453.2,368.5" fill="#1E293B"/>
 <text x="969" y="372" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.296 | Max 0.788 pp</text>
 <text x="1240" y="372" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="420" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Qwen3-0.6B Held-out 4x3 (Zero Retrain)</text>
-<text x="391" y="435" font-size="10.5" fill="#64748B" text-anchor="end">weka_eval_heldout (12 unseen cells)</text>
+<text x="391" y="420" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Qwen3.5-4B Checkpoint &amp; Mamba Isolation</text>
+<text x="391" y="435" font-size="10.5" fill="#64748B" text-anchor="end">level 2 vs 3 &amp; mamba 32/64/96 (8 cells, 3/8 exact)</text>
 <rect x="405" y="410" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="410" width="22.0" height="21" rx="4" fill="#0D9488"/>
-<line x1="427.0" y1="420.5" x2="452.9" y2="420.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="452.9,414.5 458.9,420.5 452.9,426.5 446.9,420.5" fill="#1E293B"/>
-<text x="969" y="424" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.320 | Max 0.697 pp</text>
+<rect x="405" y="410" width="21.9" height="21" rx="4" fill="#0D9488"/>
+<line x1="426.9" y1="420.5" x2="467.5" y2="420.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="467.5,414.5 473.5,420.5 467.5,426.5 461.5,420.5" fill="#1E293B"/>
+<text x="969" y="424" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.318 | Max 0.909 pp</text>
 <text x="1240" y="424" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="472" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Real Text SWE-bench OpenHands (Zero-Shot)</text>
-<text x="391" y="487" font-size="10.5" fill="#64748B" text-anchor="end">1.27M real tokens, 7.8K shared prompt (12 cells, 5/12 exact)</text>
+<text x="391" y="472" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Qwen3-0.6B Held-out 4x3 (Zero Retrain)</text>
+<text x="391" y="487" font-size="10.5" fill="#64748B" text-anchor="end">weka_eval_heldout (12 unseen cells)</text>
 <rect x="405" y="462" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="462" width="24.1" height="21" rx="4" fill="#0D9488"/>
-<line x1="429.1" y1="472.5" x2="527.7" y2="472.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="527.7,466.5 533.7,472.5 527.7,478.5 521.7,472.5" fill="#1E293B"/>
-<text x="969" y="476" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.351 | Max 1.785 pp</text>
+<rect x="405" y="462" width="22.0" height="21" rx="4" fill="#0D9488"/>
+<line x1="427.0" y1="472.5" x2="452.9" y2="472.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="452.9,466.5 458.9,472.5 452.9,478.5 446.9,472.5" fill="#1E293B"/>
+<text x="969" y="476" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.320 | Max 0.697 pp</text>
 <text x="1240" y="476" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="524" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Long-Decode Regime (192 tok, 32K)</text>
-<text x="391" y="539" font-size="10.5" fill="#64748B" text-anchor="end">weka_v3_long_decode (12 unseen cells, zero retrain)</text>
+<text x="391" y="524" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Real Text SWE-bench OpenHands (Zero-Shot)</text>
+<text x="391" y="539" font-size="10.5" fill="#64748B" text-anchor="end">1.27M real tokens, 7.8K shared prompt (12 cells, 5/12 exact)</text>
 <rect x="405" y="514" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="514" width="29.6" height="21" rx="4" fill="#0D9488"/>
-<line x1="434.6" y1="524.5" x2="486.5" y2="524.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="486.5,518.5 492.5,524.5 486.5,530.5 480.5,524.5" fill="#1E293B"/>
-<text x="969" y="528" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.431 | Max 1.185 pp</text>
+<rect x="405" y="514" width="24.1" height="21" rx="4" fill="#0D9488"/>
+<line x1="429.1" y1="524.5" x2="527.7" y2="524.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="527.7,518.5 533.7,524.5 527.7,530.5 521.7,524.5" fill="#1E293B"/>
+<text x="969" y="528" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.351 | Max 1.785 pp</text>
 <text x="1240" y="528" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="576" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Frozen Blind Weka 4x3 (Zero Retrain)</text>
-<text x="391" y="591" font-size="10.5" fill="#64748B" text-anchor="end">disjoint 24% rollback traces (12 cells, 3/3 Top-1 exact)</text>
+<text x="391" y="576" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Long-Decode Regime (192 tok, 32K)</text>
+<text x="391" y="591" font-size="10.5" fill="#64748B" text-anchor="end">weka_v3_long_decode (12 unseen cells, zero retrain)</text>
 <rect x="405" y="566" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="566" width="43.8" height="21" rx="4" fill="#0D9488"/>
-<line x1="448.8" y1="576.5" x2="505.6" y2="576.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="505.6,570.5 511.6,576.5 505.6,582.5 499.6,576.5" fill="#1E293B"/>
-<text x="969" y="580" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.638 | Max 1.463 pp</text>
+<rect x="405" y="566" width="29.6" height="21" rx="4" fill="#0D9488"/>
+<line x1="434.6" y1="576.5" x2="486.5" y2="576.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="486.5,570.5 492.5,576.5 486.5,582.5 480.5,576.5" fill="#1E293B"/>
+<text x="969" y="580" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.431 | Max 1.185 pp</text>
 <text x="1240" y="580" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="628" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Compaction &amp; Branching (32K, CUDA-Event)</text>
-<text x="391" y="643" font-size="10.5" fill="#64748B" text-anchor="end">weka_v3_compaction_branch (12 unseen cells, zero retrain)</text>
+<text x="391" y="628" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Frozen Blind Weka 4x3 (Zero Retrain)</text>
+<text x="391" y="643" font-size="10.5" fill="#64748B" text-anchor="end">disjoint 24% rollback traces (12 cells, 3/3 Top-1 exact)</text>
 <rect x="405" y="618" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="618" width="49.9" height="21" rx="4" fill="#0D9488"/>
-<line x1="454.9" y1="628.5" x2="581.0" y2="628.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="581.0,622.5 587.0,628.5 581.0,634.5 575.0,628.5" fill="#1E293B"/>
-<text x="969" y="632" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.726 | Max 2.560 pp</text>
+<rect x="405" y="618" width="43.8" height="21" rx="4" fill="#0D9488"/>
+<line x1="448.8" y1="628.5" x2="505.6" y2="628.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="505.6,622.5 511.6,628.5 505.6,634.5 499.6,628.5" fill="#1E293B"/>
+<text x="969" y="632" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.638 | Max 1.463 pp</text>
 <text x="1240" y="632" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="680" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Qwen3-1.7B Second Model (CUDA-Event)</text>
-<text x="391" y="695" font-size="10.5" fill="#64748B" text-anchor="end">weka_eval_matrix (12 cells, down from 1.39 pp sync)</text>
+<text x="391" y="680" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Compaction &amp; Branching (32K, CUDA-Event)</text>
+<text x="391" y="695" font-size="10.5" fill="#64748B" text-anchor="end">weka_v3_compaction_branch (12 unseen cells, zero retrain)</text>
 <rect x="405" y="670" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="670" width="51.2" height="21" rx="4" fill="#0D9488"/>
-<line x1="456.2" y1="680.5" x2="578.3" y2="680.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="578.3,674.5 584.3,680.5 578.3,686.5 572.3,680.5" fill="#1E293B"/>
-<text x="969" y="684" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.744 | Max 2.521 pp</text>
+<rect x="405" y="670" width="49.9" height="21" rx="4" fill="#0D9488"/>
+<line x1="454.9" y1="680.5" x2="581.0" y2="680.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="581.0,674.5 587.0,680.5 581.0,686.5 575.0,680.5" fill="#1E293B"/>
+<text x="969" y="684" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.726 | Max 2.560 pp</text>
 <text x="1240" y="684" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="732" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Cross-Config (LPM / Prio / page=1)</text>
-<text x="391" y="747" font-size="10.5" fill="#64748B" text-anchor="end">weka_eval_heldout (5 non-default configs, zero retrain)</text>
+<text x="391" y="732" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Qwen3-1.7B Second Model (CUDA-Event)</text>
+<text x="391" y="747" font-size="10.5" fill="#64748B" text-anchor="end">weka_eval_matrix (12 cells, down from 1.39 pp sync)</text>
 <rect x="405" y="722" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="722" width="88.4" height="21" rx="4" fill="#0284C7"/>
-<line x1="493.4" y1="732.5" x2="606.8" y2="732.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="606.8,726.5 612.8,732.5 606.8,738.5 600.8,732.5" fill="#1E293B"/>
-<text x="969" y="736" font-size="11.5" font-weight="700" fill="#0F172A">MAE 1.286 | Max 2.935 pp</text>
-<text x="1240" y="736" font-size="10.5" font-weight="700" fill="#0284C7" text-anchor="end">PASS GATE</text>
-<text x="391" y="784" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Default Overlap + CUDA Graph (Non-Cliff 8c)</text>
-<text x="391" y="799" font-size="10.5" fill="#64748B" text-anchor="end">CUDA-Event native calibration (6/8 cells exact 0.000 pp)</text>
+<rect x="405" y="722" width="51.2" height="21" rx="4" fill="#0D9488"/>
+<line x1="456.2" y1="732.5" x2="578.3" y2="732.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="578.3,726.5 584.3,732.5 578.3,738.5 572.3,732.5" fill="#1E293B"/>
+<text x="969" y="736" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.744 | Max 2.521 pp</text>
+<text x="1240" y="736" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
+<text x="391" y="784" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Cross-Config (LPM / Prio / page=1)</text>
+<text x="391" y="799" font-size="10.5" fill="#64748B" text-anchor="end">weka_eval_heldout (5 non-default configs, zero retrain)</text>
 <rect x="405" y="774" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="774" width="4.0" height="21" rx="4" fill="#0D9488"/>
-<line x1="409.0" y1="784.5" x2="418.0" y2="784.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="418.0,778.5 424.0,784.5 418.0,790.5 412.0,784.5" fill="#1E293B"/>
-<text x="969" y="788" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.046 | Max 0.189 pp</text>
-<text x="1240" y="788" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
-<text x="391" y="836" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Default Overlap + CUDA Graph (12c w/ 45K Cliff)</text>
-<text x="391" y="851" font-size="10.5" fill="#64748B" text-anchor="end">45K cliff: live server swings 3.22-5.35 pp; flagged UNCERTAIN</text>
+<rect x="405" y="774" width="88.4" height="21" rx="4" fill="#0284C7"/>
+<line x1="493.4" y1="784.5" x2="606.8" y2="784.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="606.8,778.5 612.8,784.5 606.8,790.5 600.8,784.5" fill="#1E293B"/>
+<text x="969" y="788" font-size="11.5" font-weight="700" fill="#0F172A">MAE 1.286 | Max 2.935 pp</text>
+<text x="1240" y="788" font-size="10.5" font-weight="700" fill="#0284C7" text-anchor="end">PASS GATE</text>
+<text x="391" y="836" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Default Overlap + CUDA Graph (Non-Cliff 8c)</text>
+<text x="391" y="851" font-size="10.5" fill="#64748B" text-anchor="end">CUDA-Event native calibration (6/8 cells exact 0.000 pp)</text>
 <rect x="405" y="826" width="550" height="21" rx="4" fill="#F8FAFC"/>
-<rect x="405" y="826" width="95.8" height="21" rx="4" fill="#D97706"/>
-<line x1="500.8" y1="836.5" x2="905.0" y2="836.5" stroke="#475569" stroke-width="1.5"/>
-<polygon points="905.0,830.5 911.0,836.5 905.0,842.5 899.0,836.5" fill="#1E293B"/>
-<text x="969" y="840" font-size="11.5" font-weight="700" fill="#0F172A">MAE 1.393 | Max 7.272 pp</text>
-<text x="1240" y="840" font-size="10.5" font-weight="700" fill="#D97706" text-anchor="end">45K CLIFF</text>
+<rect x="405" y="826" width="4.0" height="21" rx="4" fill="#0D9488"/>
+<line x1="409.0" y1="836.5" x2="418.0" y2="836.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="418.0,830.5 424.0,836.5 418.0,842.5 412.0,836.5" fill="#1E293B"/>
+<text x="969" y="840" font-size="11.5" font-weight="700" fill="#0F172A">MAE 0.046 | Max 0.189 pp</text>
+<text x="1240" y="840" font-size="10.5" font-weight="700" fill="#059669" text-anchor="end">PASS + EXC</text>
+<text x="391" y="888" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">Default Overlap + CUDA Graph (12c w/ 45K Cliff)</text>
+<text x="391" y="903" font-size="10.5" fill="#64748B" text-anchor="end">45K cliff: live server swings 3.22-5.35 pp; flagged UNCERTAIN</text>
+<rect x="405" y="878" width="550" height="21" rx="4" fill="#F8FAFC"/>
+<rect x="405" y="878" width="95.8" height="21" rx="4" fill="#D97706"/>
+<line x1="500.8" y1="888.5" x2="905.0" y2="888.5" stroke="#475569" stroke-width="1.5"/>
+<polygon points="905.0,882.5 911.0,888.5 905.0,894.5 899.0,888.5" fill="#1E293B"/>
+<text x="969" y="892" font-size="11.5" font-weight="700" fill="#0F172A">MAE 1.393 | Max 7.272 pp</text>
+<text x="1240" y="892" font-size="10.5" font-weight="700" fill="#D97706" text-anchor="end">45K CLIFF</text>
 </svg>

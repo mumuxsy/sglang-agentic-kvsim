@@ -115,13 +115,48 @@ def load_dataset(path: str | Path) -> AgenticTraceDataset:
     resolved = resolve_dataset_path(path)
     jsonl = _is_jsonl(resolved)
     opener = gzip.open if resolved.suffix == ".gz" else open
-    with opener(resolved, "rt", encoding="utf-8") as stream:
-        if jsonl:
-            header = json.loads(stream.readline())
-            sessions = [AgenticSession.model_validate_json(line) for line in stream if line.strip()]
-            dataset = AgenticTraceDataset(**header, sessions=sessions)
-        else:
-            dataset = AgenticTraceDataset.model_validate_json(stream.read())
+    try:
+        with opener(resolved, "rt", encoding="utf-8") as stream:
+            if jsonl:
+                first_line = stream.readline()
+                if not first_line.strip():
+                    raise ValueError(f"Trace file is empty: {resolved}")
+                try:
+                    header = json.loads(first_line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"Malformed JSON header at {resolved}:1 ({exc.msg})"
+                    ) from exc
+                if not isinstance(header, dict):
+                    raise ValueError(f"Expected JSON object metadata header at {resolved}:1")
+                if "sessions" in header:
+                    raise ValueError(
+                        f"Unexpected 'sessions' key in JSONL header at {resolved}:1 "
+                        "(sessions must be provided on subsequent lines)"
+                    )
+                sessions: list[AgenticSession] = []
+                for line_no, line in enumerate(stream, start=2):
+                    if not line.strip():
+                        continue
+                    try:
+                        sessions.append(AgenticSession.model_validate_json(line))
+                    except Exception as exc:
+                        raise ValueError(
+                            f"Invalid session record at {resolved}:{line_no}: {exc}"
+                        ) from exc
+                dataset = AgenticTraceDataset(**header, sessions=sessions)
+            else:
+                raw_text = stream.read()
+                if not raw_text.strip():
+                    raise ValueError(f"Trace file is empty: {resolved}")
+                try:
+                    dataset = AgenticTraceDataset.model_validate_json(raw_text)
+                except Exception as exc:
+                    raise ValueError(f"Invalid JSON trace dataset {resolved}: {exc}") from exc
+    except (gzip.BadGzipFile, EOFError) as exc:
+        raise OSError(f"Unable to decompress gzip trace file {resolved}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Unable to decode UTF-8 trace file {resolved}: {exc}") from exc
     validate_local_scopes(dataset)
     validate_turn_dependencies(dataset.sessions)
     return dataset

@@ -141,6 +141,8 @@ def _run_server_cell(
     repeats: int,
     max_mamba_cache_size: int | None = None,
     mamba_ssm_dtype: str | None = None,
+    mamba_track_interval: int | None = None,
+    hybrid_cache_checkpoints_level: int | None = None,
 ) -> tuple[list[RequestExecutionRecord], RunSummary, list[RunSummary]]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
@@ -187,6 +189,10 @@ def _run_server_cell(
         cmd.extend(["--max-mamba-cache-size", str(max_mamba_cache_size)])
     if mamba_ssm_dtype is not None:
         cmd.extend(["--mamba-ssm-dtype", mamba_ssm_dtype])
+    if mamba_track_interval is not None:
+        cmd.extend(["--mamba-track-interval", str(mamba_track_interval)])
+    if hybrid_cache_checkpoints_level is not None:
+        cmd.extend(["--hybrid-cache-checkpoints-level", str(hybrid_cache_checkpoints_level)])
     if policy_config is not None:
         cmd.extend(["--radix-eviction-policy-config", json.dumps(policy_config)])
 
@@ -255,6 +261,7 @@ def _sim_config_from_server(
         max_mamba_cache_size=sc.max_mamba_cache_size,
         mamba_ssm_dtype=sc.mamba_ssm_dtype,
         mamba_track_interval=sc.mamba_track_interval,
+        hybrid_cache_checkpoints_level=sc.hybrid_cache_checkpoints_level,
         predictor=predictor,
     )
 

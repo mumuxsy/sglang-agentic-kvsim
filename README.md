@@ -1,5 +1,7 @@
 # sglang-agentic-kvsim
 
+**简体中文** | [English](README_EN.md)
+
 [![Dataset on ModelScope](https://img.shields.io/badge/Dataset-ModelScope-624aff?logo=modelscope)](https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces)
 [![Studio on ModelScope](https://img.shields.io/badge/Studio-ModelScope-0d9488)](https://modelscope.cn/studios/mumu0718/sglang-agentic-kvsim)
 [![CI](https://github.com/mumuxsy/sglang-agentic-kvsim/actions/workflows/ci.yml/badge.svg)](https://github.com/mumuxsy/sglang-agentic-kvsim/actions/workflows/ci.yml)
@@ -11,7 +13,7 @@
 - 魔搭公开数据集（含全量 393 条规范化 Weka 轨迹、真实文本 SWE-bench 切分与 2026 年 12 月实采 DeepSeek-Flash 编码代理轨迹）：https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
 - 魔搭在线交互工作台：https://modelscope.cn/studios/mumu0718/sglang-agentic-kvsim
 - 详细技术报告：[docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)
-- 上游 SGLang 补丁包（均已在 `sgl-project/sglang@26453563` 验证通过）：[upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)
+- 上游 SGLang 补丁包（4 份补丁均已在 `sgl-project/sglang@70dae2b0` 验证通过）：[upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)
 - 快速上手 Notebook：[notebooks/sglang_agentic_kvsim_quickstart.ipynb](notebooks/sglang_agentic_kvsim_quickstart.ipynb)
 - 变更日志与贡献指南：[CHANGELOG.md](CHANGELOG.md) | [CONTRIBUTING.md](CONTRIBUTING.md)
 
@@ -115,13 +117,14 @@ kvsim diagnose \
   --sim-records /path/to/sim/records.jsonl \
   --miss-attribution
 
-# 一行命令执行四策略纯 CPU 寻优 + ±5% 时序敏感度风险预警
+# 一行命令执行四策略纯 CPU 寻优 + ±5% 时序敏感度风险预警 + 导出离线独立 HTML 报告
 kvsim recommend \
   --preset qwen3-0.6b-rtx4090 \
   --dataset sample:swebench-mini \
   --capacities 28672,45056 \
   --policies lru,slru,tlru,priority \
-  --workers 4
+  --workers 4 \
+  --html-report /tmp/kvsim_recommendation.html
 ```
 
 ### 3. 在自己的真实 GPU 与业务日志上使用
@@ -162,9 +165,9 @@ kvsim simulate \
 
 ---
 
-## 全景真机验证结果（单机 RTX 4090 累计 224 项真机验证记录，含 189 个策略/配置矩阵格）
+## 全景真机验证结果（单机 RTX 4090 累计 236 项真机验证记录，含 197 个策略/配置矩阵格）
 
-全部对照实验均在单台 Linux 工作站（RTX 4090 Laptop GPU 16 GiB、93 GiB 内存、SGLang 1.0.0）上完成。校准集与所有评测切分按原始轨迹索引严格互不相交隔离（完整 SHA-256 与索引清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。全部 224 项真机验证记录由以下实测构成：92 个原有 Weka/1.7B/Overlap 策略矩阵格 + 5 个跨配置场景 + 12 个冻结盲测格 + 12 个 SWE-bench 真实文本格 + 12 个 `Qwen3.5-4B` 混合架构 Weka 格 + 8 个 `Qwen3.5-4B` 实采 `DeepSeek-Flash` 格 + 10 个跨页大小与跨分块大小泛化格 + 30 个插件式自定义淘汰策略实机验证格（12 格自定义策略与 18 格内置对照）+ 10 项 HiCache L1+L2 对照（8 格矩阵与 2 项微门禁）+ 18 次采集器 A/B 实测 + 4 次流式 TTFT A/B 实测 + 3 组精确输出链式对账 + 4 项早期采集器探针 + 2 项 SWE-bench Chat 与官方基准实测 + 1 项 Weka 官方基准实测 + 1 项合成轨迹对账（策略遗憾审计复用既有 92 格矩阵，不重复计数）。
+全部对照实验均在单台 Linux 工作站（RTX 4090 Laptop GPU 16 GiB、93 GiB 内存、SGLang 1.0.0）上完成。校准集与所有评测切分按原始轨迹索引严格互不相交隔离（完整 SHA-256 与索引清单见 [reports/dataset_manifest.json](reports/dataset_manifest.json)）。全部 236 项真机验证记录由以下实测构成：92 个原有 Weka/1.7B/Overlap 策略矩阵格 + 5 个跨配置场景 + 12 个冻结盲测格 + 12 个 SWE-bench 真实文本格 + 12 个 `Qwen3.5-4B` 混合架构 Weka 格 + 8 个 `Qwen3.5-4B` 实采 `DeepSeek-Flash` 格 + 8 个 `Qwen3.5-4B` 混合检查点与状态池隔离格 + 10 个跨页大小与跨分块大小泛化格 + 30 个插件式自定义淘汰策略实机验证格（12 格自定义策略与 18 格内置对照）+ 10 项 HiCache L1+L2 对照（8 格矩阵与 2 项微门禁）+ 18 次采集器 A/B 实测 + 8 次流式 TTFT A/B 实测（`slru` 4 次与 `ws_srpt` 4 次）+ 3 组精确输出链式对账 + 4 项早期采集器探针 + 2 项 SWE-bench Chat 与官方基准实测 + 1 项 Weka 官方基准实测 + 1 项合成轨迹对账（策略遗憾审计复用既有 92 格矩阵，不重复计数）。
 
 ![跨语料、多模型、分层缓存与跨配置泛化全景](docs/figures/fig3_generalization_matrix.svg)
 
@@ -180,6 +183,7 @@ kvsim simulate \
 | **主校准矩阵 `weka_eval_matrix`** | `Qwen3-0.6B`, `sync`（`event`: `0.8040`） | 6 条未见轨迹, 163 轮, 2.59M tok | 20 | **0.2731** | **2.0436** | 4/5 档精准匹配 | **PASS + 优秀** |
 | **跨页大小与跨分块大小泛化** | `Qwen3-0.6B`, `event`（零重训） | 5 组 `(page, chunk)` × 2 策略（其余 8 格 `0.3086 pp`），0 失败 | 10 | **0.2773** | **0.9190** | **2/10 格零误差 `0.0000 pp`** | **PASS + 优秀** |
 | **`Qwen3.5-4B` 混合注意力主矩阵** | `Qwen3.5-4B`, `qwen3.5-4b-rtx4090` | 24 层 GDN 线性 + 8 层全注意力, 28K/45K/60K | 12 | **0.2961** | **0.7883** | **7/12 格零误差 `0.0000 pp`**（串行误差 `62.65 pp`） | **PASS + 优秀** |
+| **`Qwen3.5-4B` 检查点与状态池隔离** | `Qwen3.5-4B`, `qwen3.5-4b-rtx4090`（零重训） | `checkpoint_level` 2/3 × `mamba` 32/64/96 | 8 | **0.3178** | **0.9094** | **3/8 格零误差 `0.0000 pp`**；45K 单因素 L2→L3 `+20.56/+25.58 pp` | **PASS + 优秀** |
 | **留出泛化 `weka_eval_heldout`** | `Qwen3-0.6B`, `sync`（`event`: `2.1092`*） | 4 条未见轨迹, 59 轮, 0.88M tok | 12 | **0.3197** | **0.6974** | 3/3 档近最优（`event` 在 65K 悬崖处标为 `UNCERTAIN`） | **PASS + 优秀** |
 | **真实文本 SWE-bench 零样本** | `Qwen3-0.6B`, `event`（零重训） | 1.27M 真实 token, 7.8K 共享系统提示 | 12 | **0.3513** | **1.7846** | **3/3 Top-1 命中**（`priority`, 0.00 pp 遗憾） | **PASS + 优秀** |
 | **长解码 OOD `weka_v3_long_decode`** | `Qwen3-0.6B`, `sync`（`event`: `0.5492`） | 192 tok 输出（6 倍长度）, 32K ctx | 12 | **0.4308** | **1.1850** | 1/3 精确 Top-1（3/3 在 0.62 pp 内近最优） | **PASS + 优秀** |
@@ -224,12 +228,18 @@ kvsim simulate \
 ![Qwen3.5-4B 混合注意力精度与插件式自定义淘汰策略真机验证](docs/figures/fig7_hybrid_qwen35_and_custom_policies.svg)
 
 1. **2026 混合注意力架构实机校准（`Qwen3.5-4B`，24 层 Gated DeltaNet 线性注意力加 8 层全注意力）**：我们在仿真器与采集器中补齐了 SGLang 统一前缀树的混合状态池参数（`max_mamba_cache_size`、`mamba_ssm_dtype` 与 `mamba_track_interval`）。在 RTX 4090 上零同步异步采集 5,099 步前向耗时（预填充验证误差 `0.78%`），并在 Weka 主集 28K / 45K / 60K 三档物理容量下完成 12 格矩阵验证，平均绝对误差低至 **`0.2961 pp`**（7/12 格零误差 `0.0000 pp`，传统串行仿真器误差为 `62.65 pp`，未校准线性仿真器误差为 `1.62 pp`，详见 [reports/qwen3_5_4b_matrix_4x3_report.md](reports/qwen3_5_4b_matrix_4x3_report.md)）。
-2. **2026 年 12 月实采 `DeepSeek-Flash` 编程代理语料与工作集扩展规律**：我们在本地只读代码审计工具环境中调用真实编程模型接口采集了 16 个多轮会话（156 轮请求、1,351,506 输入词元；原始回复含 138 条工具调用、共 258 次工具调用，转换后有 125 轮输入携带结构化工具调用历史，使用 `Qwen3.5-4B` 真实分词器转换，Apache-2.0 协议）。由于本地工具执行较快（轮间等待中位数 `0.685 ms`，P90 `24.71 ms`），16 个并发会话的峰值长度之和达 `239,729` 词元（各会话平均长度之和 `137,135` 词元），在 45K 容量下真实命中率降到 `1.17%`，而我们的混合架构仿真器零重训复现误差仅 **`0.1239 pp`**（详见 [reports/qwen3_5_4b_deepseek_flash_4x2_report.md](reports/qwen3_5_4b_deepseek_flash_4x2_report.md)）。进一步的纯 CPU 扩展对照（45K 至 262K 槽位，详见 [reports/qwen3_5_hybrid_working_set_scaling.md](reports/qwen3_5_hybrid_working_set_scaling.md)）显示：容量跨过 164K 至 262K 门槛后，全注意力 `Qwen3-0.6B` 恢复至 `72.58%`（零容量淘汰 M2），而混合架构 `Qwen3.5-4B` 为 `61.62%`（Weka 上为 `72.82%` 对比 `84.40%`），在 262K 槽位下存在 `10.95–11.58 pp` 命中率差值（混合架构此时仍存在 `1.61%` 与 `10.89%` 的 M2 未命中）。由于两组曲线同时改变了模型、延迟模型、最大并发与状态池配置，这一差值反映的是混合状态检查点与前缀复用约束的共同作用，尚待后续单因素隔离实验进一步拆解。
+2. **2026 年 12 月实采 `DeepSeek-Flash` 编程代理语料与工作集扩展规律**：我们在本地只读代码审计工具环境中调用真实编程模型接口采集了 16 个多轮会话（156 轮请求、1,351,506 输入词元；原始回复含 138 条工具调用、共 258 次工具调用，转换后有 125 轮输入携带结构化工具调用历史，使用 `Qwen3.5-4B` 真实分词器转换，Apache-2.0 协议）。由于本地工具执行较快（轮间等待中位数 `0.685 ms`，P90 `24.71 ms`），16 个并发会话的峰值长度之和达 `239,729` 词元（各会话平均长度之和 `137,135` 词元），在 45K 容量下真实命中率降到 `1.17%`，而我们的混合架构仿真器零重训复现误差仅 **`0.1239 pp`**（详见 [reports/qwen3_5_4b_deepseek_flash_4x2_report.md](reports/qwen3_5_4b_deepseek_flash_4x2_report.md)）。进一步的纯 CPU 扩展对照（45K 至 262K 槽位，详见 [reports/qwen3_5_hybrid_working_set_scaling.md](reports/qwen3_5_hybrid_working_set_scaling.md)）显示：容量跨过 164K 至 262K 门槛后，全注意力 `Qwen3-0.6B` 恢复至 `72.58%`（零容量淘汰 M2），而混合架构 `Qwen3.5-4B` 为 `61.62%`（Weka 上为 `72.82%` 对比 `84.40%`），在 262K 槽位下存在 `10.95–11.58 pp` 命中率差值（混合架构此时仍存在 `1.61%` 与 `10.89%` 的 M2 未命中）。由于两组曲线同时改变了模型、延迟模型、最大并发与状态池配置，这一差值反映的是混合状态检查点与前缀复用约束的共同作用，下文第 5 节的受控真机与 262K 隔离实验进一步证实其主导原因来自默认的二级混合检查点。
 3. **跨页大小与跨分块预填充大小零重训泛化**：沿用 `page_size=16, chunked_prefill_size=2048` 校准的单套耗时模型，在 5 组参数组合（`p1/c2048`、`p16/c1024`、`p16/c2048`、`p16/c4096`、`p64/c2048`）× 2 策略（`lru`/`slru`）共 10 格真实显卡配置下取得 **总体 MAE `0.2773 pp`、MaxAE `0.9190 pp`**（不含原校准配置的其余 8 个跨配置格 MAE 为 `0.3086 pp`；其中 `p16_c4096_lru` 首次运行曾因 1 次短暂 `ServerDisconnectedError` 失败，经自动根因定位后已完整重跑 163/163 零失败，详见 [reports/page_and_chunk_generalization.md](reports/page_and_chunk_generalization.md)）。
 4. **插件式自定义淘汰策略试验台与实机增益**：针对 SGLang 原生 `SLRU` 只检查叶节点命中数（导致多轮活跃会话最新一轮永远落在淘汰优先级最高的 0 命中段）以及并发超载时的循环抖动问题，我们基于 SGLang 官方 `register_tree_core_backend` 接口内置了 `ws_srpt`、`priority_slru`、`trunk_slru`、`invested_ws` 四套策略，先用纯 CPU 筛选（48 组），再直接挂载进真实 RTX 4090 服务端完成 30 格对照验证（12 格自定义策略与 18 格 `lru`/`slru`/`priority` 原生对照，详见 [reports/custom_policy_prototyping.md](reports/custom_policy_prototyping.md)）：
    - 12 组自定义策略实机验证的仿真平均绝对误差仅 **`0.2711 pp`**，其中 **4/12 格总体命中率零误差 `0.0000 pp`**（2 格逐请求完全一致，2 格存在逐请求正负抵消）。
-   - 在 Weka 主集 45K 容量下，不依赖任何客户端优先级标签的 `ws_srpt` 实机命中率达到 **`52.68%`**，超过本组实测的三种原生对照策略（领先 `lru` **`+2.51 pp`**、领先 `slru` `+1.36 pp`、领先 `priority` `+3.43 pp`），并将真实单请求平均端到端延迟从 `8004.0 ms` 降至 **`7814.5 ms`**（降低 `189.5 ms`）。
+   - 在 Weka 主集 45K 容量下，不依赖任何客户端优先级标签的 `ws_srpt` 非流式实机命中率达到 **`52.68%`**，超过本组实测的三种原生对照策略（领先 `lru` **`+2.51 pp`**、领先 `slru` `+1.36 pp`、领先 `priority` `+3.43 pp`），并将真实单请求平均端到端延迟从 `8004.0 ms` 降至 **`7814.5 ms`**（降低 `189.5 ms`）。进一步在 45K 容量上执行 2 轮交错 SSE 流式 A/B 实测（`lru` / `ws_srpt` / `ws_srpt` / `lru`，0 失败，详见 [reports/live_ab_ws_srpt_ttft.md](reports/live_ab_ws_srpt_ttft.md)），`ws_srpt` 两轮全部胜出：缓存命中率提升 **`+3.15 pp`**（`49.43%` 到 `52.57%`），**P50 TTFT 下降 `12.62%`**（`5522` 到 `4825 ms`，快 `697 ms`），平均 TTFT 下降 **`3.49%`**，平均 E2E 下降 **`3.58%`**，整体吞吐提升 **`+5.17%`**（同时如实报告 P90 TTFT 略增 `+1.27%` 的尾部权衡）。
    - 在 Weka 留出集 28K（`35.69%`，领先 `lru` `+4.60 pp`、领先 `priority` `+1.16 pp`，总体误差 `0.0000 pp`）与 SWE-bench 28K（`52.89%`，全场第一）上，融合优先级与复用保护的 `priority_slru` 均拿下实机最高命中率。
+5. **受控真机隔离验证：混合检查点级别与 Mamba 状态池容量效应**（详见 [reports/qwen3_5_hybrid_checkpoint_isolation.md](reports/qwen3_5_hybrid_checkpoint_isolation.md)）：为检验前述 262K 架构差值并排除多因素混杂，我们在 `Qwen3.5-4B` 上固定模型、校准器、请求并发上限（24）和分页配置，围绕 `--hybrid-cache-checkpoints-level`（2 对比 3）与 `--max-mamba-cache-size`（32/64/96）完成 8 组真机实测与 6 组纯 CPU 262K 对照：
+   - 8 格真机零重训仿真 **MAE `0.3178 pp`、MaxAE `0.9094 pp`**（3/8 格精确 `0.0000 pp`，0 失败请求）。
+   - 严格单因素对照（固定 45K KV、96 槽位 Mamba 状态池、并发上限 24）下，将 SGLang 默认二级检查点切至三级检查点后，真机命中率在 `45K lru` 上跃升 **`+25.58 pp`**（`22.30%` 到 `47.87%`，平均 E2E 从 `19.54s` 降至 `13.89s`，降幅 `28.9%`），在 `45K slru` 上跃升 **`+20.56 pp`**（`28.23%` 到 `48.80%`，E2E 降 `27.8%`）；在 `60K slru` 联合对比（二级 96 槽位对比三级 64 槽位）中，真机命中率提升 **`+29.62 pp`**（`27.22%` 到 `56.84%`，E2E 降 `35.7%`）。纯 CPU 262K 单因素对照中，`level 2 -> 3` 将混合架构与全注意力的差值从 `10.95–11.58 pp` 缩小至仅 `0.69–0.95 pp`，而 `mamba_track_interval`（256 对比 64）在短解码场景下无差异（`0.00 pp`）。
+   - 三级检查点下，缩小 Mamba 状态池还会触发 SGLang 自动将有效并发上限缩减为 `max_mamba_cache_size // 4`（`m=32` 对应 8、`m=64` 对应 16）：在 `60K slru` 上将 `--max-mamba-cache-size` 从 `32` 增至 `64`，状态池扩容与有效并发放宽共同使真机命中率再升 **`+4.45 pp`**（`52.39%` 到 `56.84%`，E2E 再降 `821.7 ms`）。
+
+![Qwen3.5-4B 混合检查点受控真机隔离与 WS-SRPT 真机流式 TTFT 对照](docs/figures/fig8_hybrid_checkpoint_and_ws_srpt_ab.svg)
 
 ### 6. 256K 超长上下文与百万槽位纯 CPU 扩展性
 
@@ -252,11 +262,12 @@ flowchart LR
     Sim --> Eval
 ```
 
-我们将工程中最具通用性的三项底层能力提炼成了 3 份独立、最小侵入的上游补丁，全部在 `sgl-project/sglang@26453563` 的干净工作树上通过 `git apply --check`、联合堆叠应用与 CPU 单元测试（GPU 真机指标则基于本仓库独立模块实测，详见 [upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)）：
+我们将工程中最具通用性的四项底层能力提炼成了 4 份独立、最小侵入的上游补丁，全部在 `sgl-project/sglang@70dae2b0` 的干净工作树上通过 `git apply --check`、联合堆叠应用与 CPU 单元测试（GPU 真机指标则基于本仓库独立模块实测，详见 [upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)）：
 
 1. [01_bench_serving_agentic_trace.patch](upstream_prs/01_bench_serving_agentic_trace.patch)：向后兼容地扩展 `AgenticTraceDataset` 首轮元数据（`output_tokens`、`arrival_time_s`、`session_id`、`priority`）并提供 `extract_turn_schedule` 逐轮解析辅助函数（接口原型，待后续接入 `server_traffic.py` 逐轮消费）。
 2. [02_hisim_closed_loop_dispatcher.patch](upstream_prs/02_hisim_closed_loop_dispatcher.patch)：为 `tools/sglang-simulator` 补充支持子代理 DAG 汇聚、环路失败关闭检测与单步异步往返因果护栏的 `ClosedLoopDispatcher` 及 `ReqDispatcher` 挂载入口（核心模块与单测，完整生产调度集成见本仓库 `simulator/hisim_hooks.py`）。
 3. [03_hisim_async_cuda_event_collector.patch](upstream_prs/03_hisim_async_cuda_event_collector.patch)：为 `sglang-simulator-collect` 新增 `--collector-mode cuda_event` 非阻塞采集模式，在 `model_worker.forward_batch_generation` 的活跃前向 CUDA 流上打点并解除 `--enable-overlap-schedule` 的硬拒绝限制。
+4. [04_hisim_hybrid_mamba_pool_sizing.patch](upstream_prs/04_hisim_hybrid_mamba_pool_sizing.patch)：修复 `tools/sglang-simulator` 在纯 CPU `--max-total-tokens` 约束路径下未指定 `--max-mamba-cache-size` 时运行混合线性注意力模型（如 `Qwen3.5`）触发空值整除崩溃的问题，自动按 `max_running_requests * _calculate_mamba_ratio()` 推导状态池容量并已通过单测与 `Qwen3.5-4B` 端到端离线验证。
 
 ---
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +17,12 @@ import aiohttp
 
 from sglang_agentic_kvsim.evaluation import recommend_policies_for_dataset
 from sglang_agentic_kvsim.replay.client import _dependencies
-from sglang_agentic_kvsim.simulator import PredictorConfig, PredictorKind
+from sglang_agentic_kvsim.simulator import (
+    CUSTOM_POLICY_SPECS,
+    PredictorConfig,
+    PredictorKind,
+    prepare_sglang_custom_policy_env,
+)
 from sglang_agentic_kvsim.simulator.calibration import (
     ADMIN_KEY,
     _detect_gpu_name,
@@ -168,11 +175,14 @@ def _run_policy_on_gpu(
     mem_fraction_static: float,
     work_dir: Path,
     tag: str,
+    custom_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
     log_path = work_dir / f"{tag}.log"
-    p_cfg = DEFAULT_POLICY_CONFIGS.get(policy)
+    is_custom = policy in CUSTOM_POLICY_SPECS
+    cli_policy = "lru" if is_custom else policy
+    p_cfg = None if is_custom else DEFAULT_POLICY_CONFIGS.get(policy)
     cmd = [
         sys.executable,
         "-m",
@@ -184,7 +194,7 @@ def _run_policy_on_gpu(
         "--disable-overlap-schedule",
         "--disable-decode-cuda-graph",
         "--disable-prefill-cuda-graph",
-        f"--radix-eviction-policy={policy}",
+        f"--radix-eviction-policy={cli_policy}",
         *(
             [f"--radix-eviction-policy-config={json.dumps(p_cfg)}"]
             if p_cfg is not None
@@ -197,24 +207,45 @@ def _run_policy_on_gpu(
         f"--admin-api-key={ADMIN_KEY}",
         "--log-level=warning",
     ]
-    t0 = time.perf_counter()
-    with log_path.open("wb") as log_file:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
+    env = os.environ.copy()
+    bootstrap_dir: Path | None = None
+    if is_custom:
+        env, bootstrap_dir = prepare_sglang_custom_policy_env(
+            policy,
+            custom_config or {"stale_window": 256.0, "protected_threshold": 2},
+            base_env=env,
+            bootstrap_dir=work_dir / f"_plugin_{tag}",
         )
-        try:
-            _wait_ready(url, proc, log_path)
-            _warmup_server(url, max_total_tokens)
-            _post_admin(url, "/flush_cache")
-            metrics = asyncio.run(
-                _run_streaming_replay(url, dataset_path, send_priority=(policy == "priority"))
+    else:
+        env.pop("KVSIM_CUSTOM_EVICTION_POLICY", None)
+        env.pop("KVSIM_CUSTOM_EVICTION_CONFIG", None)
+    t0 = time.perf_counter()
+    try:
+        with log_path.open("wb") as log_file:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                env=env,
             )
-        finally:
-            _stop_server(proc)
-            time.sleep(1.0)
+            try:
+                _wait_ready(url, proc, log_path)
+                _warmup_server(url, max_total_tokens)
+                _post_admin(url, "/flush_cache")
+                metrics = asyncio.run(
+                    _run_streaming_replay(
+                        url,
+                        dataset_path,
+                        send_priority=(policy in ("priority", "priority_slru")),
+                    )
+                )
+            finally:
+                _stop_server(proc)
+                time.sleep(1.0)
+    finally:
+        if bootstrap_dir is not None and bootstrap_dir.exists():
+            shutil.rmtree(bootstrap_dir, ignore_errors=True)
     metrics["wall_including_boot_s"] = time.perf_counter() - t0
     metrics["policy"] = policy
     return metrics
@@ -228,11 +259,11 @@ def _render_md(payload: dict[str, Any]) -> str:
     chosen = agg["recommended"]
     d = agg["delta_recommended_vs_lru"]
     lines = [
-        "# V4 Live RTX 4090 Deployment Benefit Proof (Offline `kvsim recommend` vs Default `lru`)",
+        "# Live RTX 4090 Streaming A/B Proof (TTFT, E2E, Throughput & Hit Rate)",
         "",
         f"- Model: `{env['model_name']}` on `{env['gpu_name']}` (SGLang `{env['sglang_version']}`)",
         f"- Dataset: `{env['dataset']}`, `max_total_tokens={env['max_total_tokens']}`, `rounds={env['rounds']}` (interleaved SSE streaming)",
-        f"- Offline `kvsim recommend` decision (`{rec['total_sim_runs']}` pure-CPU sims across 4 policies × 3 timing scales in **`{rec['cpu_wall_time_s']:.2f}s`**, 0 GPU): recommended **`{rec['recommended_policy']}`** (status `{rec['status']}`, predicted `{rec['recommended_hit_rate_pct']:.2f}%` vs `lru` `{rec['lru_hit_rate_pct']:.2f}%`, expected gain `{rec['gain_over_lru_pp']:+.2f} pp`)",
+        f"- Offline decision (`{rec['total_sim_runs']}` pure-CPU sims in **`{rec['cpu_wall_time_s']:.2f}s`**, 0 GPU): selected **`{rec['recommended_policy']}`** (status `{rec['status']}`, predicted `{rec['recommended_hit_rate_pct']:.2f}%` vs `lru` `{rec['lru_hit_rate_pct']:.2f}%`, expected gain `{rec['gain_over_lru_pp']:+.2f} pp`)",
         "",
         "## Live Server A/B Result (Streaming TTFT, E2E, Throughput & Hit Rate)",
         "",
@@ -248,10 +279,25 @@ def _render_md(payload: dict[str, Any]) -> str:
         "",
         "## Decision Cost Comparison",
         "",
-        f"- Estimated full 4-policy live GPU sweep at this single capacity: **`{agg['estimated_4policy_gpu_sweep_s']:.1f}s` (`{agg['estimated_4policy_gpu_sweep_s'] / 60:.1f} GPU-min`)**",
-        f"- Pure-CPU `kvsim recommend` (4 policies × 3 timing scales = 12 sims): **`{rec['cpu_wall_time_s']:.2f}s`** -> **`{agg['decision_speedup_vs_gpu_sweep']:.1f}x` faster with zero GPU allocation**",
-        "",
     ]
+    if rec.get("status") == "CUSTOM_SELECTED":
+        est_2pol_gpu_s = agg.get("measured_2policy_gpu_ab_s", agg.get("estimated_4policy_gpu_sweep_s", 0.0) / 2.0)
+        speedup_2pol = agg.get("decision_speedup_vs_2policy_gpu_ab", est_2pol_gpu_s / max(rec["cpu_wall_time_s"], 1e-6))
+        lines.extend(
+            [
+                f"- Measured 2-policy (`lru` vs manual candidate `{rec['recommended_policy']}`) single-round live GPU A/B time: **`{est_2pol_gpu_s:.1f}s` (`{est_2pol_gpu_s / 60:.1f} GPU-min`)**",
+                f"- Pure-CPU 2-policy offline screening (`{rec['total_sim_runs']}` sims): **`{rec['cpu_wall_time_s']:.2f}s`** -> **`{speedup_2pol:.2f}x` faster with zero GPU allocation**",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                f"- Estimated full 4-policy live GPU sweep at this single capacity: **`{agg['estimated_4policy_gpu_sweep_s']:.1f}s` (`{agg['estimated_4policy_gpu_sweep_s'] / 60:.1f} GPU-min`)**",
+                f"- Pure-CPU `kvsim recommend` (`{rec['total_sim_runs']}` sims): **`{rec['cpu_wall_time_s']:.2f}s`** -> **`{agg['decision_speedup_vs_gpu_sweep']:.1f}x` faster with zero GPU allocation**",
+                "",
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -264,29 +310,76 @@ def main() -> int:
     parser.add_argument("--mem-fraction-static", type=float, default=0.88)
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--candidate-policy", default=None)
     parser.add_argument("--output-json", required=True)
     parser.add_argument("--output-md", required=True)
     args = parser.parse_args()
 
     dataset_path = Path(args.dataset)
     dataset = load_dataset(dataset_path)
-    rec_report = recommend_policies_for_dataset(
-        dataset,
-        model_path=args.model_path,
-        capacities=[args.max_total_tokens],
-        predictor=PredictorConfig(
-            kind=PredictorKind.CALIBRATED_ML,
-            artifact_path=args.predictor_artifact,
-        ),
-        perturbation_scales=(0.95, 1.0, 1.05),
-        max_workers=args.workers,
-    )
-    cap_rec = rec_report.by_capacity[0]
-    rec_policy = cap_rec.recommended_policy
+    if args.candidate_policy:
+        rec_policy = args.candidate_policy.strip().lower()
+        from sglang_agentic_kvsim.simulator import (
+            EvictionPolicy,
+            SimulationConfig,
+            run_closed_loop_simulation,
+        )
+
+        t_cpu = time.perf_counter()
+        pred = PredictorConfig(kind=PredictorKind.CALIBRATED_ML, artifact_path=args.predictor_artifact)
+        _, lru_s = run_closed_loop_simulation(
+            dataset,
+            SimulationConfig(
+                model_path=args.model_path,
+                eviction_policy=EvictionPolicy.LRU,
+                max_total_tokens=args.max_total_tokens,
+                predictor=pred,
+            ),
+        )
+        is_custom = rec_policy in CUSTOM_POLICY_SPECS
+        _, cand_s = run_closed_loop_simulation(
+            dataset,
+            SimulationConfig(
+                model_path=args.model_path,
+                eviction_policy=EvictionPolicy.LRU if is_custom else EvictionPolicy(rec_policy),
+                eviction_policy_config=None if is_custom else DEFAULT_POLICY_CONFIGS.get(rec_policy),
+                custom_eviction_strategy=rec_policy if is_custom else None,
+                custom_eviction_config={"stale_window": 256.0, "protected_threshold": 2} if is_custom else None,
+                max_total_tokens=args.max_total_tokens,
+                send_priority=(rec_policy in ("priority", "priority_slru")),
+                predictor=pred,
+            ),
+        )
+        cpu_wall_s = time.perf_counter() - t_cpu
+        total_sim_runs = 2
+        rec_hit_pct = cand_s.token_weighted_hit_rate * 100.0
+        lru_hit_pct = lru_s.token_weighted_hit_rate * 100.0
+        gain_over_lru = rec_hit_pct - lru_hit_pct
+        rec_status = "CUSTOM_SELECTED"
+    else:
+        rec_report = recommend_policies_for_dataset(
+            dataset,
+            model_path=args.model_path,
+            capacities=[args.max_total_tokens],
+            predictor=PredictorConfig(
+                kind=PredictorKind.CALIBRATED_ML,
+                artifact_path=args.predictor_artifact,
+            ),
+            perturbation_scales=(0.95, 1.0, 1.05),
+            max_workers=args.workers,
+        )
+        cap_rec = rec_report.by_capacity[0]
+        rec_policy = cap_rec.recommended_policy
+        cpu_wall_s = rec_report.cpu_wall_time_s
+        total_sim_runs = rec_report.total_sim_runs
+        rec_hit_pct = cap_rec.recommended_hit_rate_pct
+        lru_hit_pct = cap_rec.lru_hit_rate_pct
+        gain_over_lru = cap_rec.gain_over_lru_pp
+        rec_status = cap_rec.status
     print(
-        f"Offline kvsim recommend ({rec_report.cpu_wall_time_s:.2f}s CPU): "
-        f"recommended={rec_policy} ({cap_rec.recommended_hit_rate_pct:.2f}% vs lru {cap_rec.lru_hit_rate_pct:.2f}%, "
-        f"status={cap_rec.status})",
+        f"Offline decision ({cpu_wall_s:.2f}s CPU): "
+        f"recommended={rec_policy} ({rec_hit_pct:.2f}% vs lru {lru_hit_pct:.2f}%, "
+        f"status={rec_status})",
         flush=True,
     )
 
@@ -331,7 +424,18 @@ def main() -> int:
 
     base_avg = _avg(runs["lru"])
     rec_avg = _avg(runs[rec_policy])
-    est_4pol_gpu_s = 4.0 * fmean([base_avg["wall_including_boot_s"], rec_avg["wall_including_boot_s"]])
+    measured_2pol_gpu_s = base_avg["wall_including_boot_s"] + rec_avg["wall_including_boot_s"]
+    est_4pol_gpu_s = 2.0 * measured_2pol_gpu_s
+    if args.candidate_policy:
+        cost_fields = {
+            "measured_2policy_gpu_ab_s": measured_2pol_gpu_s,
+            "decision_speedup_vs_2policy_gpu_ab": measured_2pol_gpu_s / max(cpu_wall_s, 1e-6),
+        }
+    else:
+        cost_fields = {
+            "estimated_4policy_gpu_sweep_s": est_4pol_gpu_s,
+            "decision_speedup_vs_gpu_sweep": est_4pol_gpu_s / max(cpu_wall_s, 1e-6),
+        }
     payload = {
         "environment": {
             "model_name": Path(args.model_path).name,
@@ -343,12 +447,12 @@ def main() -> int:
         },
         "offline_recommendation": {
             "recommended_policy": rec_policy,
-            "recommended_hit_rate_pct": cap_rec.recommended_hit_rate_pct,
-            "lru_hit_rate_pct": cap_rec.lru_hit_rate_pct,
-            "gain_over_lru_pp": cap_rec.gain_over_lru_pp,
-            "status": cap_rec.status,
-            "total_sim_runs": rec_report.total_sim_runs,
-            "cpu_wall_time_s": rec_report.cpu_wall_time_s,
+            "recommended_hit_rate_pct": rec_hit_pct,
+            "lru_hit_rate_pct": lru_hit_pct,
+            "gain_over_lru_pp": gain_over_lru,
+            "status": rec_status,
+            "total_sim_runs": total_sim_runs,
+            "cpu_wall_time_s": cpu_wall_s,
         },
         "live_ab_summary": {
             "baseline_lru": base_avg,
@@ -362,8 +466,7 @@ def main() -> int:
                 "duration_change_pct": (rec_avg["duration_s"] - base_avg["duration_s"]) / base_avg["duration_s"] * 100.0,
                 "throughput_gain_pct": (rec_avg["throughput_prompt_tok_s"] - base_avg["throughput_prompt_tok_s"]) / base_avg["throughput_prompt_tok_s"] * 100.0,
             },
-            "estimated_4policy_gpu_sweep_s": est_4pol_gpu_s,
-            "decision_speedup_vs_gpu_sweep": est_4pol_gpu_s / max(rec_report.cpu_wall_time_s, 1e-6),
+            **cost_fields,
         },
         "runs": runs,
     }

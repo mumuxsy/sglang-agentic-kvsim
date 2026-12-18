@@ -452,3 +452,150 @@ def test_chat_replay_does_not_duplicate_structured_tool_call_assistant() -> None
     assert len(sent_payloads) == 2
     roles_turn1 = [m["role"] for m in sent_payloads[1]["messages"]]
     assert roles_turn1 == ["system", "user", "assistant", "tool"]
+
+
+def test_ux_typo_suggestions_malformed_jsonl_and_html_report(tmp_path: Path) -> None:
+    from sglang_agentic_kvsim.evaluation import (
+        CapacityPolicyRecommendation,
+        PolicySensitivityCell,
+        RecommendationReport,
+        TargetCapacityPlan,
+        render_recommendation_html,
+    )
+    from sglang_agentic_kvsim.presets import resolve_sample_path
+    from sglang_agentic_kvsim.simulator import SimulationConfig
+
+    with pytest.raises(ValueError, match="Did you mean 'qwen3.5-4b-rtx4090'"):
+        resolve_preset("qwen3.5-4b")
+
+    with pytest.raises(ValueError, match="Did you mean 'sample:weka-mini'"):
+        resolve_sample_path("sample:weka")
+
+    with pytest.raises(ValueError, match="Did you mean 'ws_srpt'"):
+        SimulationConfig(
+            model_path="/tmp/dummy",
+            max_total_tokens=4096,
+            custom_eviction_strategy="ws_srp",
+        )
+
+    bad_jsonl = tmp_path / "broken.jsonl"
+    bad_jsonl.write_text('{"metadata": {"dataset_name": "ok"}}\n{not valid json\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="broken.jsonl:2"):
+        load_dataset(bad_jsonl)
+
+    empty_jsonl = tmp_path / "empty.jsonl"
+    empty_jsonl.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="empty"):
+        load_dataset(empty_jsonl)
+
+    rep = RecommendationReport(
+        dataset_name="unit_ds",
+        model_name="Qwen3.5-4B",
+        perturbation_scales=[0.95, 1.0, 1.05],
+        uncertainty_margin_pp=0.5,
+        cliff_swing_threshold_pp=1.0,
+        total_sim_runs=6,
+        cpu_wall_time_s=4.2,
+        by_capacity=[
+            CapacityPolicyRecommendation(
+                max_total_tokens=45056,
+                recommended_policy="slru",
+                recommended_hit_rate_pct=48.8,
+                lru_hit_rate_pct=47.49,
+                gain_over_lru_pp=1.31,
+                runner_up_policy="lru",
+                margin_over_runner_up_pp=1.31,
+                policy_spread_pp=1.31,
+                max_policy_swing_pp=0.1,
+                winners_across_scales=["slru", "slru", "slru"],
+                status="CONFIDENT",
+                reasons=[],
+                gpu_verify_candidates=[],
+                policies=[
+                    PolicySensitivityCell("lru", 47.49, {"0.95": 47.4, "1.0": 47.49, "1.05": 47.5}, 0.1),
+                    PolicySensitivityCell("slru", 48.8, {"0.95": 48.75, "1.0": 48.8, "1.05": 48.85}, 0.1),
+                ],
+            )
+        ],
+        target_plans=[TargetCapacityPlan(45.0, 45056, "slru", 48.8, "CONFIDENT")],
+    )
+    html = render_recommendation_html(
+        rep,
+        launch_context={
+            "model_path": "/opt/private-weights/Qwen3.5-4B",
+            "public_model_id": "Qwen/Qwen3.5-4B",
+            "chunked_prefill_size": 2048,
+            "max_running_requests": 24,
+            "max_mamba_cache_size": 96,
+            "hybrid_cache_checkpoints_level": 3,
+        },
+    )
+    assert "<!DOCTYPE html>" in html
+    assert "<svg " in html
+    assert "--model-path Qwen/Qwen3.5-4B" in html
+    assert "/opt/private-weights/" not in html
+    assert "--chunked-prefill-size 2048" in html
+    assert "--max-running-requests 24" in html
+    assert "--hybrid-cache-checkpoints-level 3" in html
+    assert "--radix-eviction-policy slru" in html
+
+    from html import unescape
+
+    html_fallback = render_recommendation_html(
+        rep,
+        launch_context={"model_path": "/data/secret/my model dir"},
+    )
+    assert "/data/secret/" not in html_fallback
+    assert "--model-path '/path/to/my model dir'" in unescape(html_fallback)
+
+
+def test_cli_typo_suggestions_and_loader_edge_cases(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import gzip
+
+    rc_preset = cli_main(
+        [
+            "simulate",
+            "--preset",
+            "qwen3.5-4b",
+            "--dataset",
+            "sample:weka-mini",
+            "--max-total-tokens",
+            "45056",
+        ]
+    )
+    assert rc_preset == 2
+    err_preset = capsys.readouterr().err
+    assert "Did you mean 'qwen3.5-4b-rtx4090'?" in err_preset
+
+    rc_policy = cli_main(
+        [
+            "simulate",
+            "--preset",
+            "qwen3-0.6b-rtx4090",
+            "--dataset",
+            "sample:weka-mini",
+            "--custom-policy",
+            "ws_srp",
+            "--max-total-tokens",
+            "45056",
+        ]
+    )
+    assert rc_policy == 2
+    err_policy = capsys.readouterr().err
+    assert "Did you mean 'ws_srpt'?" in err_policy
+
+    valid_gz = tmp_path / "trunc.jsonl.gz"
+    raw_bytes = gzip.compress(b'{"metadata": {"dataset_name": "ok"}}\n')
+    valid_gz.write_bytes(raw_bytes[:-6])
+    with pytest.raises(OSError):
+        load_dataset(valid_gz)
+
+    dup_sessions = tmp_path / "dup_sessions.jsonl"
+    dup_sessions.write_text(
+        '{"metadata": {"dataset_name": "dup"}, "sessions": []}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="sessions"):
+        load_dataset(dup_sessions)

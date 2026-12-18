@@ -1,0 +1,124 @@
+{
+  "environment": {
+    "model_name": "Qwen3-0.6B",
+    "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+    "sglang_version": "1.0.0",
+    "dataset": "weka_eval_matrix.jsonl.gz",
+    "max_total_tokens": 45056,
+    "rounds": 2
+  },
+  "offline_recommendation": {
+    "recommended_policy": "ws_srpt",
+    "recommended_hit_rate_pct": 52.35988929524562,
+    "lru_hit_rate_pct": 49.920925175447266,
+    "gain_over_lru_pp": 2.4389641197983565,
+    "status": "CUSTOM_SELECTED",
+    "total_sim_runs": 2,
+    "cpu_wall_time_s": 33.70535415399354
+  },
+  "live_ab_summary": {
+    "baseline_lru": {
+      "hit_rate_pct": 49.42917861025996,
+      "ttft_mean_ms": 6879.6552639688325,
+      "ttft_p50_ms": 5522.169934498379,
+      "ttft_p90_ms": 15670.441059512086,
+      "e2e_mean_ms": 8159.4084523765705,
+      "e2e_p90_ms": 17324.053225005628,
+      "duration_s": 178.9389819325006,
+      "throughput_prompt_tok_s": 14474.03639899283,
+      "wall_including_boot_s": 211.5519212520012
+    },
+    "recommended": {
+      "hit_rate_pct": 52.574873974498374,
+      "ttft_mean_ms": 6639.5515206801465,
+      "ttft_p50_ms": 4825.170462980168,
+      "ttft_p90_ms": 15869.644026010064,
+      "e2e_mean_ms": 7867.5058093839725,
+      "e2e_p90_ms": 17597.71653950156,
+      "duration_s": 170.14644192899868,
+      "throughput_prompt_tok_s": 15222.36583158144,
+      "wall_including_boot_s": 202.94603981552063
+    },
+    "delta_recommended_vs_lru": {
+      "hit_rate_gain_pp": 3.1456953642384136,
+      "ttft_mean_change_pct": -3.49005486577494,
+      "ttft_p50_change_pct": -12.621840323382314,
+      "ttft_p90_change_pct": 1.271202040462418,
+      "e2e_mean_change_pct": -3.5774976175825124,
+      "duration_change_pct": -4.913708521499608,
+      "throughput_gain_pct": 5.170150274326249
+    },
+    "measured_2policy_gpu_ab_s": 414.4979610675218,
+    "decision_speedup_vs_2policy_gpu_ab": 12.297688942052268
+  },
+  "runs": {
+    "lru": [
+      {
+        "failed": 0,
+        "duration_s": 179.40195237399894,
+        "hit_rate_pct": 49.330335079569046,
+        "prompt_tokens": 2589952,
+        "cached_tokens": 1277632,
+        "completion_tokens": 5171,
+        "throughput_prompt_tok_s": 14436.587594101158,
+        "ttft_mean_ms": 6907.906508220694,
+        "ttft_p50_ms": 5464.102670986904,
+        "ttft_p90_ms": 15921.231380023528,
+        "e2e_mean_ms": 8190.738983298945,
+        "e2e_p90_ms": 17796.727553009987,
+        "wall_including_boot_s": 212.22096634900663,
+        "policy": "lru"
+      },
+      {
+        "failed": 0,
+        "duration_s": 178.47601149100228,
+        "hit_rate_pct": 49.528022140950874,
+        "prompt_tokens": 2589952,
+        "cached_tokens": 1282752,
+        "completion_tokens": 5171,
+        "throughput_prompt_tok_s": 14511.485203884502,
+        "ttft_mean_ms": 6851.404019716972,
+        "ttft_p50_ms": 5580.237198009854,
+        "ttft_p90_ms": 15419.650739000645,
+        "e2e_mean_ms": 8128.077921454196,
+        "e2e_p90_ms": 16851.37889700127,
+        "wall_including_boot_s": 210.88287615499576,
+        "policy": "lru"
+      }
+    ],
+    "ws_srpt": [
+      {
+        "failed": 0,
+        "duration_s": 169.20447250298457,
+        "hit_rate_pct": 52.876346743105664,
+        "prompt_tokens": 2589952,
+        "cached_tokens": 1369472,
+        "completion_tokens": 5171,
+        "throughput_prompt_tok_s": 15306.640313271366,
+        "ttft_mean_ms": 6526.273367073004,
+        "ttft_p50_ms": 4830.532387975836,
+        "ttft_p90_ms": 15565.683699998772,
+        "e2e_mean_ms": 7800.287145112628,
+        "e2e_p90_ms": 17728.929783013882,
+        "wall_including_boot_s": 202.02919441301492,
+        "policy": "ws_srpt"
+      },
+      {
+        "failed": 0,
+        "duration_s": 171.0884113550128,
+        "hit_rate_pct": 52.273401205891076,
+        "prompt_tokens": 2589952,
+        "cached_tokens": 1353856,
+        "completion_tokens": 5171,
+        "throughput_prompt_tok_s": 15138.091349891512,
+        "ttft_mean_ms": 6752.829674287289,
+        "ttft_p50_ms": 4819.8085379845,
+        "ttft_p90_ms": 16173.604352021357,
+        "e2e_mean_ms": 7934.724473655317,
+        "e2e_p90_ms": 17466.50329598924,
+        "wall_including_boot_s": 203.86288521802635,
+        "policy": "ws_srpt"
+      }
+    ]
+  }
+}

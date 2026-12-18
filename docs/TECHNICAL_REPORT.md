@@ -57,9 +57,9 @@ python scripts/run_mrc_ablation.py \
 
 ### 2.5 混合注意力状态池建模、自动误差归因与插件式自定义淘汰策略
 
-1. **2026 混合架构 `Qwen3.5-4B` 支持**：针对 24 层 Gated DeltaNet 线性注意力加 8 层全注意力的混合结构，我们在配置回读、采集器和仿真器中打通了 `max_mamba_cache_size`、`mamba_ssm_dtype` 与 `mamba_track_interval` 参数，使纯 CPU HiSim 同步还原全注意力 KV 池与线性注意力状态检查点池。RTX 4090 上 12 格 Weka 矩阵取得 **MAE `0.2961 pp`**（7/12 格 `0.0000 pp`），8 格实采 `DeepSeek-Flash` 矩阵取得 **MAE `0.1239 pp`**。
+1. **2026 混合架构 `Qwen3.5-4B` 支持与受控真机隔离**：针对 24 层 Gated DeltaNet 线性注意力加 8 层全注意力的混合结构，我们在配置回读、采集器和仿真器中打通了 `max_mamba_cache_size`、`mamba_ssm_dtype`、`mamba_track_interval` 与 `hybrid_cache_checkpoints_level` 参数，使纯 CPU HiSim 同步还原全注意力 KV 池与线性注意力状态检查点池。RTX 4090 上 12 格 Weka 矩阵取得 **MAE `0.2961 pp`**（7/12 格 `0.0000 pp`），8 格实采 `DeepSeek-Flash` 矩阵取得 **MAE `0.1239 pp`**；8 格受控隔离实验（MAE **`0.3178 pp`**，3/8 格 `0.0000 pp`）进一步证明在固定 45K KV 与 96 槽位 Mamba 池的严格单因素对照下，将 `--hybrid-cache-checkpoints-level` 从默认 `2` 调至 `3` 可将多轮代理真机命中率提升 `+20.56` 至 `+25.58 pp`（E2E 下降 `27.8%–28.9%`），60K 联合配置对比（`L2 m96` 对比 `L3 m64`）提升 `+29.62 pp`（E2E 下降 `35.7%`）；在 `60K slru` 三级检查点下，将 Mamba 状态池从 `32` 增至 `64`（同时使 SGLang 自动计算的有效并发上限 `mamba_slots // 4` 从 `8` 放宽至 `16`）带来 `+4.45 pp` 命中率提升与 `821.7 ms` E2E 下降。
 2. **自动误差归因与 M0/M1/M2 失配拆解**：`kvsim diagnose --miss-attribution` 将任意真机与仿真差异自动划分为七类状态与根因（`EXACT_MATCH`、`WITHIN_TOLERANCE`、`NO_VALID_TURNS`、`INPUT_OR_CONTRACT_MISMATCH`、`CAPACITY_CLIFF_BOUNDARY`、`TIMING_RACE_CONCURRENCY`、`EVICTION_TIE_OR_POLICY_ORDER`），并按精确词元守恒拆解冷启动必然未命中（M0）、主机内存救回（M1）与基于相邻前缀估计的容量逐出未命中（M2，同时报告 `lcp_coverage_ratio` 与归因说明）。
-3. **插件式自定义淘汰策略试验台**：通过 SGLang 官方 `register_tree_core_backend` 接口，无需改动 SGLang 源码即可在纯 CPU 仿真与真实 GPU 服务端运行同一套自定义 `EvictionStrategy` 代码（内置 `ws_srpt`、`priority_slru`、`trunk_slru`、`invested_ws`），在 RTX 4090 上直接验证了 `ws_srpt` 无优先级标签下的 **`+2.51 pp`** 命中率增益（领先本组三种原生对照策略 LRU/SLRU/Priority）与 `-189.5 ms` 端到端加速，以及 `priority_slru` 在留出集与 SWE-bench 上的实机第一表现（12 格自定义策略仿真 MAE `0.2711 pp`，其中 4/12 总体零误差、2/12 逐请求一致）。
+3. **插件式自定义淘汰策略试验台**：通过 SGLang 官方 `register_tree_core_backend` 接口，无需改动 SGLang 源码即可在纯 CPU 仿真与真实 GPU 服务端运行同一套自定义 `EvictionStrategy` 代码（内置 `ws_srpt`、`priority_slru`、`trunk_slru`、`invested_ws`），在 RTX 4090 上直接验证了 `ws_srpt` 无优先级标签下的非流式 **`+2.51 pp`** 命中率增益（领先本组三种原生对照策略 LRU/SLRU/Priority）与 `-189.5 ms` 端到端加速，并在 2 轮交错 SSE 流式 A/B 实测中进一步验证 **`+3.15 pp`** 命中率、**`-12.62%` P50 TTFT**、**`-3.49%` Mean TTFT** 与 **`+5.17%`** 吞吐增益（P90 TTFT `+1.27%`），12 格自定义策略仿真 MAE `0.2711 pp`（4/12 总体零误差、2/12 逐请求一致）。
 
 ## 3. 完整评测清单与对应报告索引
 
@@ -86,3 +86,5 @@ python scripts/run_mrc_ablation.py \
 | 混合注意力与全注意力工作集扩展对照（CPU） | [reports/qwen3_5_hybrid_working_set_scaling.md](../reports/qwen3_5_hybrid_working_set_scaling.md) | 45K–262K 揭示并发工作集门槛与 262K 下 `10.95–11.58 pp` 架构差值 |
 | 跨页大小（1/16/64）与分块大小（1K–4K）泛化（10 格） | [reports/page_and_chunk_generalization.md](../reports/page_and_chunk_generalization.md) | 5 组合 × 2 策略，MAE `0.2773 pp`（8 格跨配置 `0.3086 pp`），0 失败 |
 | 插件式自定义淘汰策略筛选与实机验证（48 CPU + 30 GPU） | [reports/custom_policy_prototyping.md](../reports/custom_policy_prototyping.md) | 自定义 12 格 MAE `0.2711 pp`（4/12 总体零误差）；`ws_srpt` `+2.51 pp` / `-189.5 ms` E2E |
+| `Qwen3.5-4B` 混合检查点与状态池隔离（8 GPU + 6 CPU） | [reports/qwen3_5_hybrid_checkpoint_isolation.md](../reports/qwen3_5_hybrid_checkpoint_isolation.md) | MAE `0.3178 pp`（`3/8` 零误差）；45K 单因素 L2→L3 `+20.56/+25.58 pp`（E2E `-27.8/-28.9%`），60K 联合 `+29.62 pp` |
+| 插件策略 `ws_srpt` 真机流式 SSE A/B（4 次交错） | [reports/live_ab_ws_srpt_ttft.md](../reports/live_ab_ws_srpt_ttft.md) | `+3.15 pp` 命中, `-12.62%` P50 TTFT, `-3.49%` Mean TTFT, `+5.17%` 吞吐 |
