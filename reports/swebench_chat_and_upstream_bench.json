@@ -1,0 +1,72 @@
+{
+  "environment": {
+    "model_name": "Qwen3-0.6B",
+    "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+    "sglang_version": "1.0.0",
+    "dataset": "swebench_openhands_eval.jsonl.gz",
+    "max_total_tokens": 49152
+  },
+  "exported_agentic_trace": {
+    "num_conversations": 6,
+    "total_turns": 78
+  },
+  "openai_chat_replay": {
+    "num_requests": 78,
+    "num_succeeded": 78,
+    "num_failed": 0,
+    "total_prompt_tokens": 1271952,
+    "total_cached_tokens": 763328,
+    "total_completion_tokens": 6561,
+    "token_weighted_hit_rate_pct": 60.01232750921418,
+    "prometheus_delta_hit_rate_pct": 60.01232750921418,
+    "duration_s": 105.65470568599994,
+    "sample_turns": [
+      {
+        "turn_id": "swebench__astropy__astropy-12907__minimax:turn_0",
+        "prompt_tokens": 8468,
+        "cached_tokens": 7824,
+        "completion_tokens": 52
+      },
+      {
+        "turn_id": "swebench__astropy__astropy-13033__minimax:turn_0",
+        "prompt_tokens": 11525,
+        "cached_tokens": 0,
+        "completion_tokens": 96
+      },
+      {
+        "turn_id": "swebench__astropy__astropy-13236__minimax:turn_0",
+        "prompt_tokens": 10126,
+        "cached_tokens": 7824,
+        "completion_tokens": 96
+      },
+      {
+        "turn_id": "swebench__astropy__astropy-13398__minimax:turn_0",
+        "prompt_tokens": 14018,
+        "cached_tokens": 7824,
+        "completion_tokens": 96
+      },
+      {
+        "turn_id": "swebench__astropy__astropy-13453__minimax:turn_0",
+        "prompt_tokens": 13956,
+        "cached_tokens": 7824,
+        "completion_tokens": 96
+      },
+      {
+        "turn_id": "swebench__astropy__astropy-13579__minimax:turn_0",
+        "prompt_tokens": 11183,
+        "cached_tokens": 7824,
+        "completion_tokens": 96
+      }
+    ]
+  },
+  "upstream_sglang_bench_serving": {
+    "returncode": 0,
+    "completed": 12,
+    "total_input_tokens": 0,
+    "total_output_tokens": 192,
+    "request_throughput": 3.6766962342049556,
+    "input_throughput": 0.0,
+    "stdout_tail": "k concurrent requests:                6         \nTotal token throughput (tok/s):          58.83     \nConcurrency:                             1.99      \n----------------End-to-End Latency----------------\nMean E2E Latency (ms):                   541.44    \nMedian E2E Latency (ms):                 341.16    \nP90 E2E Latency (ms):                    1169.30   \nP95 E2E Latency (ms):                    1223.49   \nP99 E2E Latency (ms):                    1224.16   \n---------------Time to First Token----------------\nMean TTFT (ms):                          249.61    \nMedian TTFT (ms):                        86.16     \nP90 TTFT (ms):                           871.67    \nP95 TTFT (ms):                           949.74    \nP99 TTFT (ms):                           979.13    \n-----Time per Output Token (excl. 1st token)------\nMean TPOT (ms):                          19.46     \nMedian TPOT (ms):                        17.30     \nP90 TPOT (ms):                           20.07     \nP95 TPOT (ms):                           30.42     \nP99 TPOT (ms):                           40.41     \n---------------Inter-Token Latency----------------\nMean ITL (ms):                           19.43     \nMedian ITL (ms):                         15.97     \nP90 ITL (ms):                            17.26     \nP95 ITL (ms):                            18.85     \nP99 ITL (ms):                            62.44     \nMax ITL (ms):                            413.20    \n==================================================\n",
+    "stderr_tail": "\n  0%|          | 0/4 [00:00<?, ?it/s]\n 25%|██▌       | 1/4 [00:01<00:04,  1.35s/it]\n 75%|███████▌  | 3/4 [00:03<00:01,  1.05s/it]\n100%|██████████| 4/4 [00:03<00:00,  1.23it/s]\n"
+  }
+}

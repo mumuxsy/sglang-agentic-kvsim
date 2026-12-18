@@ -31,6 +31,7 @@ class PredictorConfig(BaseModel):
     per_decode_token_ms: float = Field(default=0.0005, ge=0.0)
     decode_base_ms: float = Field(default=5.0, ge=0.0)
     knn_k: int = Field(default=3, ge=1)
+    timing_scale: float = Field(default=1.0, gt=0.0)
 
 
 class SimulationConfig(BaseModel):
@@ -51,10 +52,19 @@ class SimulationConfig(BaseModel):
     send_priority: bool = False
     disable_overlap_schedule: bool = True
     enable_session_radix_cache: bool = False
+    enable_hierarchical_cache: bool = False
+    hicache_ratio: float | None = Field(default=None, gt=0.0)
+    hicache_size: int = Field(default=0, ge=0)
+    hicache_write_policy: str = "write_through"
+    hicache_io_backend: str = "kernel"
+    hicache_mem_layout: str = "page_first"
+    memory_read_bandwidth_gb: float | None = Field(default=None, gt=0.0)
+    memory_write_bandwidth_gb: float | None = Field(default=None, gt=0.0)
     output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY
     strict_exact_output: bool = False
     ignore_cpu_overhead: bool = True
     record_cache_diagnostics: bool = True
+    client_dispatch_gap_ms: float = Field(default=0.0, ge=0.0)
     predictor: PredictorConfig = Field(default_factory=PredictorConfig)
 
     @model_validator(mode="after")

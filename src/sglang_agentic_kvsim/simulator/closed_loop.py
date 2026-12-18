@@ -43,10 +43,13 @@ class ClosedLoopAgenticEngine:
         output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY,
         *,
         strict_exact_output: bool = False,
+        client_dispatch_gap_s: float = 0.0,
     ) -> None:
         self.codec = codec
         self.output_mode = output_mode
         self.strict_exact_output = strict_exact_output
+        self.client_dispatch_gap_s = max(0.0, float(client_dispatch_gap_s))
+        self._last_dispatch_time_s: float | None = None
         self.sessions = {s.session_id: s for s in dataset.sessions}
         self.turn_finish_times: dict[str, float] = {}
         self.session_finish_times: dict[str, float] = {}
@@ -94,8 +97,16 @@ class ClosedLoopAgenticEngine:
 
     def pop_ready(self, current_time_s: float) -> list[ScheduledTurnSpec]:
         ready = []
-        while self._events and self._events[0][0] <= current_time_s:
-            time_s, _, sid, index = heapq.heappop(self._events)
+        while self._events:
+            raw_time_s = self._events[0][0]
+            if self.client_dispatch_gap_s > 0.0 and self._last_dispatch_time_s is not None:
+                time_s = max(raw_time_s, self._last_dispatch_time_s + self.client_dispatch_gap_s)
+            else:
+                time_s = raw_time_s
+            if time_s > current_time_s:
+                break
+            _, _, sid, index = heapq.heappop(self._events)
+            self._last_dispatch_time_s = time_s
             session = self.sessions[sid]
             turn = session.turns[index]
             ids = self.codec.materialize_turn_input_ids(session, turn)
@@ -152,7 +163,12 @@ class ClosedLoopAgenticEngine:
         return events
 
     def next_event_time(self) -> float | None:
-        return self._events[0][0] if self._events else None
+        if not self._events:
+            return None
+        raw = self._events[0][0]
+        if self.client_dispatch_gap_s > 0.0 and self._last_dispatch_time_s is not None:
+            return max(raw, self._last_dispatch_time_s + self.client_dispatch_gap_s)
+        return raw
 
     def has_pending_work(self) -> bool:
         return len(self.turn_finish_times) < self._total

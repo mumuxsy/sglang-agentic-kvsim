@@ -1,0 +1,250 @@
+from __future__ import annotations
+
+import ast
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from sglang_agentic_kvsim.trace.schema import (
+    AgenticSession,
+    AgenticTraceDataset,
+    AgenticTurn,
+    HashScope,
+    SessionRole,
+    TraceMetadata,
+)
+
+
+@dataclass(frozen=True)
+class TextTraceConversionOptions:
+    dataset_name: str
+    tokenizer_path: str
+    source_dataset: str = "sammshen/lmcache-agentic-traces"
+    source_license: str = "CC-BY-4.0"
+    source_revision: str | None = None
+    max_sessions: int | None = None
+    session_offset: int = 0
+    max_turns_per_session: int | None = None
+    max_context_tokens: int | None = 28672
+    context_overflow_policy: Literal["drop_turn", "truncate_tail"] = "drop_turn"
+    time_scale: float = 1.0
+    max_think_time_s: float | None = 1.0
+    min_output_tokens: int = 1
+    max_output_tokens: int | None = 96
+    session_arrival_stagger_s: float = 0.25
+    priority_mode: Literal["uniform", "session_tiered"] = "session_tiered"
+    keep_messages: bool = True
+
+
+def _parse_messages(raw: Any) -> list[dict[str, Any]]:
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, str):
+        text = raw.strip()
+        try:
+            items = json.loads(text)
+        except json.JSONDecodeError:
+            items = ast.literal_eval(text)
+    else:
+        raise TypeError(f"Unsupported messages container: {type(raw).__name__}")
+    cleaned: list[dict[str, Any]] = []
+    for entry in items:
+        if not isinstance(entry, dict) or not entry.get("role"):
+            continue
+        msg: dict[str, Any] = {"role": str(entry["role"])}
+        content = entry.get("content")
+        msg["content"] = "" if content is None else (content if isinstance(content, str) else json.dumps(content, ensure_ascii=False))
+        for opt_key in ("name", "tool_call_id", "tool_calls"):
+            val = entry.get(opt_key)
+            if val is not None:
+                msg[opt_key] = val
+        cleaned.append(msg)
+    return cleaned
+
+
+def _extract_delta_messages(
+    prev_msgs: list[dict[str, Any]] | None, curr_msgs: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], str | None]:
+    if prev_msgs is None:
+        return list(curr_msgs), None
+    common = 0
+    limit = min(len(prev_msgs), len(curr_msgs))
+    while common < limit and prev_msgs[common] == curr_msgs[common]:
+        common += 1
+    tail = list(curr_msgs[common:])
+    recorded_assistant: str | None = None
+    if tail and tail[0].get("role") == "assistant":
+        recorded_assistant = str(tail[0].get("content") or "")
+        tail = tail[1:]
+    if not tail:
+        tail = [{"role": "user", "content": "Continue."}]
+    return tail, recorded_assistant
+
+
+def _tokenize_messages(tokenizer: Any, messages: list[dict[str, Any]]) -> list[int]:
+    encoded = tokenizer.apply_chat_template(
+        messages,
+        tokenize=True,
+        add_generation_prompt=True,
+    )
+    if isinstance(encoded, dict) or hasattr(encoded, "input_ids"):
+        ids = encoded["input_ids"]
+    else:
+        ids = encoded
+    return [int(t) for t in ids]
+
+
+def _read_text_trace_rows(input_path: Path) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    if input_path.suffix == ".json":
+        payload = json.loads(input_path.read_text(encoding="utf-8"))
+        if isinstance(payload, dict) and isinstance(payload.get("conversations"), list):
+            for idx, conv in enumerate(payload["conversations"]):
+                sid = f"conv_{idx}"
+                for turn in conv:
+                    grouped[sid].append(turn)
+            return grouped
+        rows = payload if isinstance(payload, list) else [payload]
+        for idx, row in enumerate(rows):
+            sid = str(row.get("session_id", f"session_{idx}"))
+            grouped[sid].append(row)
+        return grouped
+
+    with input_path.open("r", encoding="utf-8") as stream:
+        for idx, line in enumerate(stream):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            row = json.loads(stripped)
+            if isinstance(row.get("turns"), list):
+                sid = str(row.get("session_id", f"session_{idx}"))
+                for turn in row["turns"]:
+                    grouped[sid].append(turn)
+            else:
+                sid = str(row.get("session_id", f"session_{idx}"))
+                grouped[sid].append(row)
+    return grouped
+
+
+def convert_text_traces_to_dataset(
+    input_path: Path, options: TextTraceConversionOptions
+) -> tuple[AgenticTraceDataset, dict[str, Any]]:
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(options.tokenizer_path)
+    grouped = _read_text_trace_rows(input_path)
+    session_ids = list(grouped.keys())[options.session_offset :]
+    if options.max_sessions is not None:
+        session_ids = session_ids[: options.max_sessions]
+
+    sessions: list[AgenticSession] = []
+    stats = {
+        "sessions_considered": len(session_ids),
+        "sessions_kept": 0,
+        "turns_seen": 0,
+        "turns_kept": 0,
+        "turns_dropped_overflow": 0,
+        "turns_truncated_overflow": 0,
+        "turns_dropped_empty": 0,
+    }
+
+    for s_idx, sid in enumerate(session_ids):
+        raw_turns = grouped[sid]
+        if options.max_turns_per_session is not None:
+            raw_turns = raw_turns[: options.max_turns_per_session]
+        turns: list[AgenticTurn] = []
+        prev_msgs: list[dict[str, Any]] | None = None
+        priority = (
+            (2 if s_idx % 3 == 0 else 1 if s_idx % 3 == 1 else 0)
+            if options.priority_mode == "session_tiered"
+            else 0
+        )
+
+        for raw in raw_turns:
+            stats["turns_seen"] += 1
+            raw_msgs = raw.get("messages") if "messages" in raw else raw.get("input")
+            if raw_msgs is None:
+                stats["turns_dropped_empty"] += 1
+                continue
+            full_msgs = _parse_messages(raw_msgs)
+            if not full_msgs:
+                stats["turns_dropped_empty"] += 1
+                continue
+            token_ids = _tokenize_messages(tokenizer, full_msgs)
+            if options.max_context_tokens is not None and len(token_ids) > options.max_context_tokens:
+                if options.context_overflow_policy == "drop_turn":
+                    stats["turns_dropped_overflow"] += 1
+                    continue
+                token_ids = token_ids[: options.max_context_tokens]
+                stats["turns_truncated_overflow"] += 1
+
+            raw_out = int(raw.get("output_length", raw.get("output_tokens", 32)) or 32)
+            out_len = max(options.min_output_tokens, raw_out)
+            if options.max_output_tokens is not None:
+                out_len = min(out_len, options.max_output_tokens)
+
+            raw_gap = float(raw.get("pre_gap", raw.get("think_time_s", 0.0)) or 0.0)
+            think_s = max(0.0, raw_gap * options.time_scale)
+            if options.max_think_time_s is not None:
+                think_s = min(think_s, options.max_think_time_s)
+            if not turns:
+                think_s = 0.0
+
+            delta_msgs, prev_assistant = _extract_delta_messages(prev_msgs, full_msgs)
+            if prev_assistant is not None and turns and turns[-1].recorded_assistant_text is None:
+                turns[-1] = turns[-1].model_copy(update={"recorded_assistant_text": prev_assistant})
+
+            t_idx = len(turns)
+            turns.append(
+                AgenticTurn(
+                    turn_id=f"{sid}:turn_{t_idx}",
+                    turn_index=t_idx,
+                    input_len=len(token_ids),
+                    output_len=out_len,
+                    input_token_ids=token_ids,
+                    messages=delta_msgs if options.keep_messages else None,
+                    think_time_s=think_s,
+                    priority=priority,
+                    model=str(raw.get("model")) if raw.get("model") else None,
+                )
+            )
+            prev_msgs = full_msgs
+            stats["turns_kept"] += 1
+
+        if not turns:
+            continue
+        sessions.append(
+            AgenticSession(
+                session_id=sid,
+                trace_id=sid,
+                scope_id=sid,
+                role=SessionRole.MAIN,
+                arrival_time_s=round(s_idx * options.session_arrival_stagger_s, 6),
+                priority=priority,
+                turns=turns,
+            )
+        )
+        stats["sessions_kept"] += 1
+
+    if not sessions:
+        raise ValueError(f"No valid sessions converted from {input_path}")
+
+    dataset = AgenticTraceDataset(
+        metadata=TraceMetadata(
+            dataset_name=options.dataset_name,
+            source_dataset=options.source_dataset,
+            block_size=16,
+            hash_id_scope=HashScope.GLOBAL,
+            extra={
+                "source_license": options.source_license,
+                "source_revision": options.source_revision,
+                "tokenizer_name": Path(options.tokenizer_path).name,
+                "tokenized_from_real_text": True,
+                "conversion_stats": stats,
+            },
+        ),
+        sessions=sessions,
+    )
+    return dataset, stats

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip build
+          python -m pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check src tests scripts studio
+      - name: Run unit tests
+        run: pytest -q
+      - name: Clean-room wheel install smoke test from /tmp
+        run: |
+          python -m build --wheel --outdir dist_ci
+          python -m venv /tmp/kvsim_clean_venv
+          /tmp/kvsim_clean_venv/bin/pip install --no-cache-dir dist_ci/*.whl
+          cd /tmp
+          /tmp/kvsim_clean_venv/bin/kvsim --version
+          /tmp/kvsim_clean_venv/bin/kvsim doctor
+          /tmp/kvsim_clean_venv/bin/kvsim presets
+          /tmp/kvsim_clean_venv/bin/kvsim demo --no-hisim
+          /tmp/kvsim_clean_venv/bin/kvsim stats --dataset sample:weka-mini

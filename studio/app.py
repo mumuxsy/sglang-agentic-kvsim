@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 import struct
 from collections import OrderedDict
 from pathlib import Path
@@ -44,13 +45,15 @@ MODEL_KV_KIB_PER_TOKEN = {
 }
 
 MATRIX_REPORTS = {
-    "weka_eval_matrix (Qwen3-0.6B, 4x5, 20 cells)": "matrix_weka_4x5_report.json",
-    "weka_eval_heldout (Qwen3-0.6B, 4x3, zero retrain)": "heldout_weka_4x3_report.json",
-    "weka_v3_long_decode (192-tok OOD, 4x3, zero retrain)": "v3_long_decode_4x3_report.json",
-    "weka_v3_compaction_branch (20.8% rollback, 4x3, zero retrain)": "v3_compaction_branch_4x3_report.json",
-    "Qwen3-1.7B Second Model (weka_eval_matrix, 4x3)": "v3_qwen3_1_7b_matrix_4x3_report.json",
-    "Qwen3-1.7B Second Model (weka_eval_heldout, 4x3)": "v3_qwen3_1_7b_4x3_report.json",
-    "Default Overlap + CUDA Graph (weka_eval_heldout, 4x3)": "v3_default_overlap_cg_4x3_report.json",
+    "Primary Weka 4x5 (Qwen3-0.6B, 20 cells, MAE 0.273 pp)": "matrix_weka_4x5_report.json",
+    "Real Text SWE-bench OpenHands (Zero-Shot, 12 cells, MAE 0.351 pp)": "swebench_text_4x3_report.json",
+    "Frozen Blind Weka (Zero Retrain, 12 cells, MAE 0.638 pp)": "blind_weka_4x3_report.json",
+    "Held-out Weka (Qwen3-0.6B, 12 cells, MAE 0.320 pp)": "heldout_weka_4x3_report.json",
+    "Long-Decode 192-tok OOD (12 cells, MAE 0.431 pp)": "long_decode_4x3_report.json",
+    "Compaction & Branching (12 cells, 20.8% rollback)": "compaction_branch_4x3_report.json",
+    "Qwen3-1.7B Second Model Matrix (12 cells)": "qwen3_1_7b_matrix_4x3_report.json",
+    "Qwen3-1.7B Held-out (12 cells, 45K cliff)": "qwen3_1_7b_heldout_4x3_report.json",
+    "Default Overlap + CUDA Graph (12 cells)": "default_overlap_cg_4x3_report.json",
 }
 
 SPECIAL_VIEWS = [
@@ -60,6 +63,14 @@ SPECIAL_VIEWS = [
 
 MODELSCOPE_SPLITS = {
     "Bundled Sample: weka_mini.jsonl.gz (Local)": ("local", "weka_mini.jsonl.gz"),
+    "ModelScope Hub: swebench_openhands_eval.jsonl.gz (Real Text, 78 turns, CC-BY-4.0)": (
+        "ms",
+        "splits/swebench_openhands_eval.jsonl.gz",
+    ),
+    "ModelScope Hub: weka_v4_blind_eval.jsonl.gz (Disjoint Blind, 95 turns)": (
+        "ms",
+        "splits/weka_v4_blind_eval.jsonl.gz",
+    ),
     "ModelScope Hub: weka_eval_heldout.jsonl.gz (20 sessions, 59 turns)": (
         "ms",
         "splits/weka_eval_heldout.jsonl.gz",
@@ -84,23 +95,22 @@ MODELSCOPE_SPLITS = {
 
 CUSTOM_CSS = """
 .gradio-container {
-    max-width: 1380px !important;
-    background: #F8FAFC !important;
+    max-width: 1400px !important;
+    background: #FFFFFF !important;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
 }
 .kv-topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 18px;
+    padding: 12px 20px;
     background: #0F172A;
     color: #F8FAFC;
-    border-radius: 10px;
-    margin-bottom: 10px;
+    border-radius: 8px 8px 0 0;
 }
 .kv-topbar h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.01em;
     color: #F8FAFC;
@@ -109,58 +119,58 @@ CUSTOM_CSS = """
     color: #7DD3FC;
     text-decoration: none;
     font-size: 13px;
-    margin-left: 16px;
+    margin-left: 18px;
     font-weight: 500;
 }
 .kv-links a:hover {
     text-decoration: underline;
 }
-.kv-kpi-strip {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
-    margin-bottom: 10px;
-}
-.kv-kpi {
-    background: #FFFFFF;
+.kv-ribbon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    background: #F8FAFC;
     border: 1px solid #E2E8F0;
-    border-radius: 8px;
-    padding: 10px 14px;
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    margin-bottom: 12px;
 }
-.kv-kpi-label {
+.kv-metric {
+    flex: 1 1 180px;
+    padding: 8px 16px;
+    border-right: 1px solid #E2E8F0;
+}
+.kv-metric:last-child {
+    border-right: none;
+}
+.kv-metric-k {
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: #64748B;
     font-weight: 600;
+    letter-spacing: 0.02em;
 }
-.kv-kpi-val {
-    font-size: 20px;
+.kv-metric-v {
+    font-size: 16px;
     font-weight: 700;
     color: #0F172A;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    margin-top: 2px;
 }
-.kv-kpi-sub {
-    font-size: 12px;
+.kv-metric-s {
+    font-size: 11px;
     color: #0D9488;
     font-weight: 500;
 }
 .kv-diag-bar {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 8px;
-    padding: 12px 16px;
+    background: #F8FAFC;
+    border-left: 3px solid #0284C7;
+    padding: 10px 14px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px;
+    font-size: 12.5px;
     color: #0F172A;
 }
 .modebar-container {
-    opacity: 0.12 !important;
-    transition: opacity 0.2s ease;
-}
-.modebar-container:hover {
-    opacity: 1 !important;
+    display: none !important;
 }
 .js-plotly-plot, .plot-container, .svg-container {
     width: 100% !important;
@@ -191,65 +201,209 @@ def _base_layout(
 
 def _kpi_html() -> str:
     mat = _load_json("matrix_weka_4x5_report.json")
-    held = _load_json("heldout_weka_4x3_report.json")
-    ld = _load_json("v3_long_decode_4x3_report.json")
-    cb = _load_json("v3_compaction_branch_4x3_report.json")
-    q17 = _load_json("v3_qwen3_1_7b_matrix_4x3_report.json")
-    cross = _load_json("cross_config_verification.json")
-    scale = _load_json("scale_256k_cpu.json")
+    swe = _load_json("swebench_text_4x3_report.json")
+    hc = _load_json("hicache_l1_l2_report.json")
+    reg = _load_json("policy_regret_and_sensitivity.json")
+    ab = _load_json("live_ab_ttft.json")
 
-    mat_mae = f"{mat['matrix']['mae_pp']:.3f} pp" if mat else "N/A"
-    mat_max = f"MaxAE {mat['matrix']['max_abs_error_pp']:.3f} pp (20 cells)" if mat else ""
+    m1_v = f"{mat['matrix']['mae_pp']:.3f} pp" if mat else "N/A"
+    m1_s = "20 cells (MaxAE 2.04 pp)" if mat else ""
 
-    std_cells = []
-    for rep in (mat, held, ld, cb):
-        if rep and rep.get("matrix"):
-            std_cells.extend(rep["matrix"]["cells"])
-    if len(std_cells) >= 56:
-        multi_label = "56-Cell Multi-Regime MAE"
-        multi_val = f"{sum(c['abs_error_pp'] for c in std_cells) / len(std_cells):.3f} pp"
-        multi_sub = "4 disjoint Weka regimes, zero retrain"
+    m2_v = f"{swe['matrix']['mae_pp']:.3f} pp" if swe else "N/A"
+    m2_s = "SWE-bench 1.27M real tok, 0 retrain" if swe else ""
+
+    m3_v = f"{hc['weka_matrix']['total_mae_pp']:.3f} pp" if hc else "N/A"
+    m3_s = "L1+L2 HiCache (Spearman 1.00)" if hc else ""
+
+    if reg:
+        ra = reg["regret_audit"]
+        red = (1.0 - ra["risk_adjusted_mean_regret_pp"] / ra["mean_always_lru_regret_pp"]) * 100.0
+        m4_v = f"{ra['risk_adjusted_mean_regret_pp']:.3f} pp (-{red:.0f}%)"
+        m4_s = f"23 groups (92 runs), {reg['compute_comparison']['speedup_vs_gpu_sweep']:.1f}x faster"
     else:
-        multi_label = "Held-out 4x3 MAE (Zero Retrain)"
-        multi_val = f"{held['matrix']['mae_pp']:.3f} pp" if held else "N/A"
-        multi_sub = f"MaxAE {held['matrix']['max_abs_error_pp']:.3f} pp (12 unseen)" if held else ""
+        m4_v, m4_s = "N/A", ""
 
-    if q17 and cross:
-        third_label = "Qwen3-1.7B & Cross-Config"
-        third_val = f"{q17['matrix']['mae_pp']:.3f} / {cross['mae_pp']:.3f} pp"
-        third_sub = "3x params (12c) & LPM/Prio/page=1 PASS"
-    elif cross:
-        third_label = "Cross-Config Robustness"
-        third_val = f"{cross['mae_pp']:.3f} pp"
-        third_sub = f"MaxAE {cross['max_error_pp']:.3f} pp ({cross['num_scenarios']} configs)"
+    if ab:
+        d = ab["live_ab_summary"]["delta_recommended_vs_lru"]
+        m5_v = f"{d['ttft_mean_change_pct']:.2f}% TTFT"
+        m5_s = f"+{d['hit_rate_gain_pp']:.2f} pp hit, +{d['throughput_gain_pct']:.2f}% tok/s"
     else:
-        third_label = "3x Repeat Determinism"
-        third_val = "N/A"
-        third_sub = "Repeat stats unavailable"
+        m5_v, m5_s = "N/A", ""
 
-    if scale and scale.get("runs"):
-        top_run = max(scale["runs"], key=lambda r: r["max_total_tokens"])
-        scale_val = f"{top_run['max_total_tokens'] // 1024:,}K slots"
-        scale_sub = (
-            f"CPU {top_run['wall_time_s']:.1f}s | "
-            f"{top_run['peak_worker_rss_mib'] / 1024:.2f} GiB RSS | 393 traces"
-        )
-    else:
-        scale_val = "N/A"
-        scale_sub = "256K scaling report unavailable"
-
-    return (
-        "<div class='kv-kpi-strip'>"
-        f"<div class='kv-kpi'><div class='kv-kpi-label'>Primary 4x5 Matrix MAE</div>"
-        f"<div class='kv-kpi-val'>{mat_mae}</div><div class='kv-kpi-sub'>{mat_max}</div></div>"
-        f"<div class='kv-kpi'><div class='kv-kpi-label'>{multi_label}</div>"
-        f"<div class='kv-kpi-val'>{multi_val}</div><div class='kv-kpi-sub'>{multi_sub}</div></div>"
-        f"<div class='kv-kpi'><div class='kv-kpi-label'>{third_label}</div>"
-        f"<div class='kv-kpi-val'>{third_val}</div><div class='kv-kpi-sub'>{third_sub}</div></div>"
-        f"<div class='kv-kpi'><div class='kv-kpi-label'>256K Pure-CPU Scaling</div>"
-        f"<div class='kv-kpi-val'>{scale_val}</div><div class='kv-kpi-sub'>{scale_sub}</div></div>"
-        "</div>"
+    items = [
+        ("Primary 4x5 MAE", m1_v, m1_s),
+        ("SWE-bench Zero-Shot", m2_v, m2_s),
+        ("L1+L2 HiCache MAE", m3_v, m3_s),
+        ("Policy Regret (±5%)", m4_v, m4_s),
+        ("Live SSE A/B Speedup", m5_v, m5_s),
+    ]
+    cells = "".join(
+        f"<div class='kv-metric'><div class='kv-metric-k'>{k}</div>"
+        f"<div class='kv-metric-v'>{v}</div><div class='kv-metric-s'>{s}</div></div>"
+        for k, v, s in items
     )
+    return f"<div class='kv-ribbon'>{cells}</div>"
+
+
+def _render_hicache_view():
+    hc = _load_json("hicache_l1_l2_report.json")
+    if not hc:
+        empty = go.Figure()
+        empty.update_layout(**_base_layout("HiCache L1+L2 report not available"))
+        return "<div class='kv-diag-bar'>HiCache report not available.</div>", empty, empty, []
+
+    wm = hc["weka_matrix"]
+    pcie = hc["pcie_bandwidth"]
+    cells = wm["cells"]
+    banner = (
+        f"<div class='kv-diag-bar'>"
+        f"<strong>L1 GPU + L2 Host DRAM HiCache (hicache_ratio=2.0, write_through):</strong> "
+        f"Total MAE = <strong>{wm['total_mae_pp']:.4f} pp</strong> (MaxAE {wm['total_max_ae_pp']:.4f} pp) | "
+        f"L1 Device MAE = {wm['device_mae_pp']:.4f} pp | L2 Host MAE = {wm['host_mae_pp']:.4f} pp | "
+        f"Measured PCIe BW: H2D {pcie['measured_h2d_effective_gb_s']:.2f} GB/s, D2H {pcie['measured_d2h_effective_gb_s']:.2f} GB/s"
+        f"</div>"
+    )
+
+    def _cap_fig(cap: int, title: str) -> go.Figure:
+        sub = {c["policy"]: c for c in cells if int(c["max_total_tokens"]) == cap}
+        pols = ["lru", "slru", "tlru", "priority"]
+        labels = [p.upper() for p in pols]
+        fig = go.Figure()
+        fig.add_trace(
+            go.Bar(
+                name="Server L1 Device",
+                x=labels,
+                y=[sub[p]["server_device_hit_pct"] for p in pols],
+                offsetgroup="srv",
+                marker_color="#0284C7",
+            )
+        )
+        fig.add_trace(
+            go.Bar(
+                name="Server L2 Host",
+                x=labels,
+                y=[sub[p]["server_host_hit_pct"] for p in pols],
+                base=[sub[p]["server_device_hit_pct"] for p in pols],
+                offsetgroup="srv",
+                marker_color="#0D9488",
+            )
+        )
+        fig.add_trace(
+            go.Bar(
+                name="HiSim L1 Device",
+                x=labels,
+                y=[sub[p]["sim_device_hit_pct"] for p in pols],
+                offsetgroup="sim",
+                marker_color="#38BDF8",
+            )
+        )
+        fig.add_trace(
+            go.Bar(
+                name="HiSim L2 Host",
+                x=labels,
+                y=[sub[p]["sim_host_hit_pct"] for p in pols],
+                base=[sub[p]["sim_device_hit_pct"] for p in pols],
+                offsetgroup="sim",
+                marker_color="#5EEAD4",
+            )
+        )
+        fig.update_layout(
+            **_base_layout(title, height=350),
+            barmode="group",
+            yaxis_title="Cache Hit Rate (%)",
+            yaxis_range=[0, 82],
+        )
+        return fig
+
+    fig_28 = _cap_fig(28672, "28K L1 + 57K L2 (slru wins +5.22 pp over lru)")
+    fig_45 = _cap_fig(45056, "45K L1 + 90K L2 (winner flips to lru at 71.21%)")
+    rows = [
+        [
+            c["policy"].upper(),
+            f"{int(c['max_total_tokens']):,}",
+            f"{c['server_device_hit_pct']:.2f}% / {c['sim_device_hit_pct']:.2f}%",
+            f"{c['server_host_hit_pct']:.2f}% / {c['sim_host_hit_pct']:.2f}%",
+            f"{c['server_total_hit_pct']:.2f}% / {c['sim_total_hit_pct']:.2f}%",
+            f"{c['total_abs_err_pp']:.4f} pp",
+            f"{c['server_host_tokens']:,} / {c['sim_host_tokens']:,}",
+        ]
+        for c in cells
+    ]
+    return banner, fig_28, fig_45, rows
+
+
+def _render_systems_impact_view():
+    reg = _load_json("policy_regret_and_sensitivity.json")
+    ab = _load_json("live_ab_ttft.json")
+    col = _load_json("cuda_event_collector_ab.json")
+
+    fig_reg = go.Figure()
+    if reg:
+        ra = reg["regret_audit"]
+        fig_reg.add_trace(
+            go.Bar(
+                x=["Always-LRU", "Nominal HiSim", "Risk-Flagged (±5%)"],
+                y=[
+                    ra["mean_always_lru_regret_pp"],
+                    ra["mean_sim_regret_pp"],
+                    ra["risk_adjusted_mean_regret_pp"],
+                ],
+                marker_color=["#94A3B8", "#0284C7", "#0D9488"],
+                text=[
+                    f"{ra['mean_always_lru_regret_pp']:.3f} pp",
+                    f"{ra['mean_sim_regret_pp']:.3f} pp",
+                    f"{ra['risk_adjusted_mean_regret_pp']:.3f} pp",
+                ],
+                textposition="outside",
+            )
+        )
+    fig_reg.update_layout(
+        **_base_layout("Policy Regret Across 23 Groups (92 RTX 4090 Runs)", height=330),
+        yaxis_title="Mean Regret vs Oracle (pp)",
+        yaxis_range=[0, 1.4],
+    )
+
+    fig_col = go.Figure()
+    if col:
+        arms = col["summary_by_arm"]
+        fig_col.add_trace(
+            go.Bar(
+                x=["Sync (Eager)", "CUDA-Event (Eager)", "CUDA-Event (Overlap+CG)"],
+                y=[
+                    arms["sync_collector_eager"]["duration_overhead_pct"],
+                    arms["cuda_event_eager"]["duration_overhead_pct"],
+                    arms["cuda_event_overlap_cg"]["duration_overhead_pct"],
+                ],
+                marker_color=["#DC2626", "#D97706", "#0D9488"],
+                text=[
+                    f"{arms['sync_collector_eager']['duration_overhead_pct']:+.2f}%",
+                    f"{arms['cuda_event_eager']['duration_overhead_pct']:+.2f}%",
+                    f"{arms['cuda_event_overlap_cg']['duration_overhead_pct']:+.2f}%",
+                ],
+                textposition="outside",
+            )
+        )
+    fig_col.update_layout(
+        **_base_layout("Collector Runtime Overhead (18 Interleaved Runs)", height=330),
+        yaxis_title="End-to-End Overhead (%)",
+        yaxis_range=[-0.3, 2.5],
+    )
+
+    ab_banner = ""
+    if ab:
+        s = ab["live_ab_summary"]
+        d = s["delta_recommended_vs_lru"]
+        ab_banner = (
+            f"<div class='kv-diag-bar'>"
+            f"<strong>Live RTX 4090 Streaming A/B Proof (weka_eval_matrix @ 61,440):</strong> "
+            f"<code>kvsim recommend</code> selected <strong>SLRU</strong> over LRU in 37.1s on CPU "
+            f"({s['decision_speedup_vs_gpu_sweep']:.1f}x faster than 4-policy GPU sweep) -> "
+            f"Hit Rate <strong>+{d['hit_rate_gain_pp']:.2f} pp</strong> ({s['baseline_lru']['hit_rate_pct']:.2f}% -> {s['recommended']['hit_rate_pct']:.2f}%), "
+            f"Mean TTFT <strong>{d['ttft_mean_change_pct']:.2f}%</strong> ({s['baseline_lru']['ttft_mean_ms']:.0f} -> {s['recommended']['ttft_mean_ms']:.0f} ms), "
+            f"Mean E2E <strong>{d['e2e_mean_change_pct']:.2f}%</strong>, Prompt Throughput <strong>+{d['throughput_gain_pct']:.2f}%</strong>"
+            f"</div>"
+        )
+    return ab_banner, fig_reg, fig_col
 
 
 def _render_matrix_view(dataset_choice: str):
@@ -485,14 +639,16 @@ def _render_matrix_view(dataset_choice: str):
     fig_heat.update_layout(
         **_base_layout(
             f"Signed Error Heatmap (MAE {report['matrix']['mae_pp']:.3f} pp, "
-            f"MaxAE {report['matrix']['max_abs_error_pp']:.3f} pp)"
+            f"MaxAE {report['matrix']['max_abs_error_pp']:.3f} pp)",
+            height=400,
+            margin={"l": 56, "r": 24, "t": 48, "b": 84},
         ),
         xaxis_title="KV Capacity",
         yaxis_title="Eviction Policy",
     )
 
     ab_rows = list(report.get("ablations", ()))
-    knn = _load_json("matrix_weka_4x5_knn_k5.json") if dataset_choice.startswith("weka_eval_matrix") else None
+    knn = _load_json("matrix_weka_4x5_knn_k5.json") if fname == "matrix_weka_4x5_report.json" else None
     if knn and all("knn" not in r["tier"] for r in ab_rows):
         knn_mat = knn["matrix"]
         insert_row = {
@@ -525,24 +681,37 @@ def _render_matrix_view(dataset_choice: str):
                 cliponaxis=False,
             )
         )
-        fig_ab.add_hline(
-            y=1.0,
-            line_dash="dot",
-            line_color="#0D9488",
-            annotation_text="Excellence (1.0 pp)",
-            annotation_position="top right",
+        fig_ab.add_hline(y=1.0, line_dash="dot", line_color="#0D9488")
+        fig_ab.add_hline(y=2.0, line_dash="dash", line_color="#E11D48")
+        fig_ab.add_annotation(
+            x=1.0,
+            xref="paper",
+            y=math.log10(1.0),
+            yref="y",
+            text="Excellence (1.0 pp)",
+            showarrow=False,
+            xanchor="right",
+            yanchor="bottom",
+            font={"size": 11, "color": "#0D9488"},
         )
-        fig_ab.add_hline(
-            y=2.0,
-            line_dash="dash",
-            line_color="#E11D48",
-            annotation_text="Gate (2.0 pp)",
-            annotation_position="top left",
+        fig_ab.add_annotation(
+            x=1.0,
+            xref="paper",
+            y=math.log10(2.0),
+            yref="y",
+            text="Gate (2.0 pp)",
+            showarrow=False,
+            xanchor="right",
+            yanchor="bottom",
+            font={"size": 11, "color": "#E11D48"},
         )
+    tier_title = f"{len(ab_rows)}-Tier Ablation Ladder (Lower MAE Is Better, Log Scale)"
     fig_ab.update_layout(
-        **_base_layout("4-Tier Ablation Ladder (Lower MAE Is Better, Log Scale)", height=320),
+        **_base_layout(tier_title, height=320),
         yaxis_type="log",
-        yaxis_range=[-0.8, 2.0],
+        yaxis_range=[-0.8, 1.85],
+        yaxis_tickvals=[0.2, 0.5, 1, 2, 5, 10, 30],
+        yaxis_ticktext=["0.2", "0.5", "1", "2", "5", "10", "30"],
         yaxis_title="MAE (pp, log scale)",
     )
 
@@ -989,6 +1158,8 @@ def build_demo() -> gr.Blocks:
         50.0,
         "Qwen3-32B (BF16 GQA, 256 KiB/tok)",
     )
+    init_hc_html, init_hc_28, init_hc_45, init_hc_rows = _render_hicache_view()
+    init_ab_html, init_reg_fig, init_col_fig = _render_systems_impact_view()
     init_cells = _divergence_cells(default_choice)
     init_cell = init_cells[0] if init_cells else ""
     init_div_html, init_div_fig = _render_divergence(default_choice, init_cell)
@@ -1012,11 +1183,11 @@ def build_demo() -> gr.Blocks:
         )
 
         with gr.Tabs():
-            with gr.Tab("Calibration Matrix & Ablations"):
+            with gr.Tab("Calibration & Generalization"):
                 ds_selector = gr.Dropdown(
                     choices=matrix_choices + SPECIAL_VIEWS,
                     value=default_choice,
-                    label="Verified RTX 4090 Ground Truth Suite (97 Policy/Config Cells + MRC)",
+                    label="Verified RTX 4090 Ground Truth Suite (164 Live Runs across Weka, SWE-bench & HiCache)",
                 )
                 with gr.Row():
                     curve_plot = gr.Plot(value=init_curve, show_label=False)
@@ -1042,7 +1213,30 @@ def build_demo() -> gr.Blocks:
                     outputs=[curve_plot, heat_plot, ablation_plot, cell_table],
                 )
 
-            with gr.Tab("KV Capacity & Policy Planner"):
+            with gr.Tab("L1+L2 HiCache Breakdown"):
+                gr.HTML(value=init_hc_html)
+                with gr.Row():
+                    gr.Plot(value=init_hc_28, show_label=False)
+                    gr.Plot(value=init_hc_45, show_label=False)
+                gr.Dataframe(
+                    headers=[
+                        "Policy",
+                        "L1 Slots",
+                        "L1 Device (Srv/Sim)",
+                        "L2 Host (Srv/Sim)",
+                        "Total Hit (Srv/Sim)",
+                        "Total |Err|",
+                        "Host Tokens (Srv/Sim)",
+                    ],
+                    value=init_hc_rows,
+                    interactive=False,
+                )
+
+            with gr.Tab("Policy Regret, TTFT & Planner"):
+                gr.HTML(value=init_ab_html)
+                with gr.Row():
+                    gr.Plot(value=init_reg_fig, show_label=False)
+                    gr.Plot(value=init_col_fig, show_label=False)
                 with gr.Row():
                     plan_ds = gr.Dropdown(
                         choices=matrix_choices,

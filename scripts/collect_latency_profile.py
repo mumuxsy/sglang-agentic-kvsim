@@ -16,6 +16,12 @@ def main() -> int:
     parser.add_argument("--chunked-prefill-size", type=int, default=2048)
     parser.add_argument("--mem-fraction-static", type=float, default=0.88)
     parser.add_argument("--enable-cuda-graph", action="store_true")
+    parser.add_argument("--enable-overlap-schedule", action="store_true")
+    parser.add_argument(
+        "--collector-mode",
+        choices=["cuda_event", "sync"],
+        default="cuda_event",
+    )
     parser.add_argument("--max-outlier-ratio", type=float, default=4.0)
     parser.add_argument("--steps-output", required=True)
     parser.add_argument("--model-output", required=True)
@@ -33,6 +39,8 @@ def main() -> int:
         chunked_prefill_size=args.chunked_prefill_size,
         mem_fraction_static=args.mem_fraction_static,
         enable_cuda_graph=args.enable_cuda_graph,
+        enable_overlap_schedule=args.enable_overlap_schedule,
+        collector_mode=args.collector_mode,
         max_outlier_ratio=args.max_outlier_ratio,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))

@@ -437,6 +437,94 @@
           "p99": 692.9136500000063
         }
       }
+    },
+    "weka_v4_blind_eval": {
+      "path": "splits/weka_v4_blind_eval.jsonl.gz",
+      "trace_indices": [
+        98,
+        366,
+        7,
+        204,
+        323
+      ],
+      "trace_ids": [
+        "04dba6fe621301a1d01fd63b8d02c9645c48",
+        "3e8b931fd474375ea08ae58872aea7a8e0f5",
+        "7ff48bb238572dba164f441fc274d0cb6e52",
+        "cc95f57029d3e5e668d7809fbefc9f310c49",
+        "ecd3ea07309dd8a6b62b2f90fd8c60fa92b2"
+      ],
+      "sha256": "e7e86ae8073929262615a5890829b6ee78e510eaebd6fcca76e5cce41afd453e",
+      "stats": {
+        "num_sessions": 20,
+        "num_main_sessions": 5,
+        "num_subagent_sessions": 15,
+        "total_turns": 95,
+        "total_input_tokens": 874944,
+        "total_output_tokens": 5789,
+        "adjacent_pairs": 75,
+        "strict_append_ratio": 0.25333333333333335,
+        "partial_branch_ratio": 0.09333333333333334,
+        "zero_overlap_ratio": 0.64,
+        "length_rollback_ratio": 0.24,
+        "isl": {
+          "p50": 5824.0,
+          "p90": 18931.2,
+          "p95": 20486.399999999998,
+          "p99": 23014.4
+        },
+        "osl": {
+          "p50": 64.0,
+          "p90": 64.0,
+          "p95": 64.0,
+          "p99": 64.0
+        },
+        "think_time_s": {
+          "p50": 0.0,
+          "p90": 0.06493999999999708,
+          "p95": 0.15189000000000005,
+          "p99": 0.3
+        }
+      }
+    },
+    "swebench_openhands_eval": {
+      "path": "splits/swebench_openhands_eval.jsonl.gz",
+      "source_dataset": "sammshen/lmcache-agentic-traces",
+      "source_revision": "6e043b9e89865df3aec19fd5679286b683bfd70e",
+      "license": "CC-BY-4.0",
+      "tokenizer": "Qwen/Qwen3-0.6B",
+      "sha256": "d83d57650bead9aa299d4612173222b91bd38be97953ad2bbc3763fea238c5cf",
+      "stats": {
+        "num_sessions": 6,
+        "num_main_sessions": 6,
+        "num_subagent_sessions": 0,
+        "total_turns": 78,
+        "total_input_tokens": 1265952,
+        "total_output_tokens": 6561,
+        "adjacent_pairs": 72,
+        "strict_append_ratio": 0.9027777777777778,
+        "partial_branch_ratio": 0.09722222222222222,
+        "zero_overlap_ratio": 0.0,
+        "length_rollback_ratio": 0.0,
+        "isl": {
+          "p50": 15184.0,
+          "p90": 23007.8,
+          "p95": 23857.45,
+          "p99": 24065.350000000002
+        },
+        "osl": {
+          "p50": 86.5,
+          "p90": 96.0,
+          "p95": 96.0,
+          "p99": 96.0
+        },
+        "think_time_s": {
+          "p50": 0.6876,
+          "p90": 1.0,
+          "p95": 1.0,
+          "p99": 1.0
+        }
+      }
     }
   },
   "sglang_agentic_trace_export": {

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1280" height="440" fill="#FFFFFF"/>
+<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">End-to-End Systems Impact: Zero-Sync Collection, Policy Regret &amp; Live TTFT Speedup</text>
+<text x="36" y="54" font-size="12" fill="#475569">All metrics measured directly on RTX 4090 (18 collector A/B runs, 92 policy-regret runs, 4 streaming SSE A/B runs)</text>
+<rect x="36" y="84" width="382" height="326" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="52" y="110" font-size="13" font-weight="700" fill="#0F172A">A. Collector Runtime Overhead (%)</text>
+<text x="52" y="128" font-size="11" fill="#64748B">Lower is better (0.00% = uninstrumented server)</text>
+<text x="52" y="170" font-size="12" font-weight="700" fill="#1E293B">Sync Collector (Eager)</text>
+<rect x="52" y="178" width="270" height="22" rx="4" fill="#E2E8F0"/>
+<rect x="52" y="178" width="225.0" height="22" rx="4" fill="#DC2626"/>
+<text x="332" y="194" font-size="12" font-weight="700" fill="#DC2626">+2.00%</text>
+<text x="52" y="214" font-size="10.5" fill="#475569">5,872 syncs | +6.64% early bias</text>
+<text x="52" y="248" font-size="12" font-weight="700" fill="#1E293B">CUDA-Event (Eager)</text>
+<rect x="52" y="256" width="270" height="22" rx="4" fill="#E2E8F0"/>
+<rect x="52" y="256" width="138.3" height="22" rx="4" fill="#D97706"/>
+<text x="332" y="272" font-size="12" font-weight="700" fill="#D97706">+1.23%</text>
+<text x="52" y="292" font-size="10.5" fill="#475569">0 syncs | 100% async harvested</text>
+<text x="52" y="326" font-size="12" font-weight="700" fill="#1E293B">CUDA-Event (Overlap+CG)</text>
+<rect x="52" y="334" width="270" height="22" rx="4" fill="#E2E8F0"/>
+<rect x="52" y="334" width="6.0" height="22" rx="4" fill="#0D9488"/>
+<text x="332" y="350" font-size="12" font-weight="700" fill="#0D9488">-0.01%</text>
+<text x="52" y="370" font-size="10.5" fill="#475569">0 syncs | +0.05% early bias | native CG</text>
+<rect x="444" y="84" width="396" height="326" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="460" y="110" font-size="13" font-weight="700" fill="#0F172A">B. Policy Regret Across 23 Groups (92 Runs)</text>
+<text x="460" y="128" font-size="11" fill="#64748B">CPU sweep 25.8x faster than GPU (0 GPU used)</text>
+<text x="460" y="170" font-size="12" font-weight="700" fill="#1E293B">Always-LRU Default</text>
+<rect x="460" y="178" width="265" height="22" rx="4" fill="#E2E8F0"/>
+<rect x="460" y="178" width="228.7" height="22" rx="4" fill="#94A3B8"/>
+<text x="735" y="194" font-size="12" font-weight="700" fill="#94A3B8">1.165 pp</text>
+<text x="460" y="214" font-size="10.5" fill="#475569">baseline default</text>
+<text x="460" y="248" font-size="12" font-weight="700" fill="#1E293B">Nominal HiSim Policy</text>
+<rect x="460" y="256" width="265" height="22" rx="4" fill="#E2E8F0"/>
+<rect x="460" y="256" width="82.8" height="22" rx="4" fill="#0284C7"/>
+<text x="735" y="272" font-size="12" font-weight="700" fill="#0284C7">0.422 pp</text>
+<text x="460" y="292" font-size="10.5" fill="#475569">-63.8% vs LRU | 20/23 near-opt</text>
+<text x="460" y="326" font-size="12" font-weight="700" fill="#1E293B">Risk-Flagged HiSim (±5%)</text>
+<rect x="460" y="334" width="265" height="22" rx="4" fill="#E2E8F0"/>
+<rect x="460" y="334" width="18.3" height="22" rx="4" fill="#0D9488"/>
+<text x="735" y="350" font-size="12" font-weight="700" fill="#0D9488">0.093 pp</text>
+<text x="460" y="370" font-size="10.5" fill="#475569">-92.0% vs LRU | max 1.12 pp</text>
+<rect x="866" y="84" width="378" height="326" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="882" y="110" font-size="13" font-weight="700" fill="#0F172A">C. Live RTX 4090 SSE A/B (slru vs lru)</text>
+<text x="882" y="128" font-size="11" fill="#64748B">kvsim recommend chose slru in 37.1s (19.8x faster)</text>
+<rect x="882" y="156" width="346" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="894" y="175" font-size="12" font-weight="700" fill="#0F172A">Cache Hit Rate</text>
+<text x="894" y="192" font-size="10.5" fill="#475569">57.54% -&gt; 60.13%</text>
+<text x="1216" y="186" font-size="14" font-weight="700" fill="#0D9488" text-anchor="end">+2.59 pp</text>
+<rect x="882" y="216" width="346" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="894" y="235" font-size="12" font-weight="700" fill="#0F172A">Mean TTFT (SSE)</text>
+<text x="894" y="252" font-size="10.5" fill="#475569">5558 -&gt; 5360 ms</text>
+<text x="1216" y="246" font-size="14" font-weight="700" fill="#0284C7" text-anchor="end">-3.57%</text>
+<rect x="882" y="276" width="346" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="894" y="295" font-size="12" font-weight="700" fill="#0F172A">Mean E2E Latency</text>
+<text x="894" y="312" font-size="10.5" fill="#475569">7040 -&gt; 6768 ms</text>
+<text x="1216" y="306" font-size="14" font-weight="700" fill="#0284C7" text-anchor="end">-3.87%</text>
+<rect x="882" y="336" width="346" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="894" y="355" font-size="12" font-weight="700" fill="#0F172A">Prompt Throughput</text>
+<text x="894" y="372" font-size="10.5" fill="#475569">17,034 -&gt; 17,608 tok/s</text>
+<text x="1216" y="366" font-size="14" font-weight="700" fill="#0D9488" text-anchor="end">+3.37%</text>
+</svg>

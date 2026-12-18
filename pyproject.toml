@@ -25,10 +25,8 @@ classifiers = [
 ]
 dependencies = [
   "aiohttp>=3.9",
-  "joblib>=1.3",
   "numpy>=1.26",
   "pydantic>=2.7",
-  "pyyaml>=6.0",
   "scikit-learn>=1.4",
 ]
 
@@ -37,6 +35,9 @@ dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.23",
   "ruff>=0.6",
+]
+text = [
+  "transformers>=4.45",
 ]
 modelscope = [
   "modelscope>=1.20",
@@ -52,6 +53,9 @@ Dataset = "https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+sglang_agentic_kvsim = ["assets/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

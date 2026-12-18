@@ -1,0 +1,74 @@
+# sglang-agentic-kvsim 技术报告
+
+本报告记录 `sglang-agentic-kvsim` 在真实多轮智能体负载下的建模原理、误差分解、零阻塞采集器设计、策略推荐与风险预警机制、L1+L2 分层缓存验证以及完整复现路径。所有数据均直接对应仓库 `reports/` 目录下的结构化 JSON 原始输出，不含估算值或人工修补。
+
+## 1. 为什么传统缓存仿真器在多轮智能体上失真
+
+我们在 SemiAnalysis 公开的 393 条 Claude Code AgentX Weka 轨迹（68,266 轮请求、68.91 亿输入 token）上统计出三个关键结构特征：
+
+- **子代理密集扇出汇聚**：主代理会话占 393 个，子代理会话达 1,697 个，子代理请求占全部请求的 `58.33%`。
+- **非单调上下文演化**：在 28,051 组相邻主代理轮次中，有 `14.25%` 并非严格前缀追加，包含工具报错重试分支、局部改写和上下文压缩回退。
+- **跨会话系统提示共享**：在真实文本语料 SWE-bench OpenHands（`swebench_openhands_eval`）中，6 个并发会话共享 `7,837` token 的系统提示词前缀，总输入 token 达 `1,265,952`。
+
+在这类负载上，传统离线方法之所以误差高达 `28–30 pp`，是因为它们同时遗漏了四个耦合机制：
+
+1. **闭环时序耦合**：`submit(t_{k+1}) = max(finish(parents)) + think_time`。任何按静态到达时间戳回放的模型都会改变活跃会话重叠窗口。
+2. **并发 `lock_ref` 锁定与批级逐出**：SGLang 在请求执行期间锁定对应 RadixTree 节点禁止逐出；即使事后把真实服务器精确提交顺序喂给串行 LRU，误差依然停留在 `4.61–6.07 pp`（`MaxAE 7.85–12.20 pp`）。
+3. **生产前缀树语义**：SGLang 前缀匹配强制保留至少 1 个未命中 token，按 `page_size` 向下对齐，`UnifiedRadixCache` 在 `slru`/`tlru`/`priority` 下的保护段晋升、高水位尾部裁剪和提示边界拆分逻辑必须直接运行生产代码才能无偏差复现。
+4. **步耗时决定锁释放边界**：chunked prefill 交错执行期间，步耗时预测偏差会改变完成顺序，触发不同逐出分支。
+
+完整五层受控机理消融可在纯 CPU 上 13 秒精确复现：
+
+```bash
+python scripts/run_mrc_ablation.py \
+  --from-reference reports/mrc_reference_orders.json \
+  --output-json /tmp/mrc_repro.json
+```
+
+## 2. 系统核心设计
+
+### 2.1 闭环 DAG 调度与单步异步往返护栏
+
+`ClosedLoopAgenticEngine` 使用确定性最小堆 `(ready_time, seq, session_id, turn_index)` 驱动多轮依赖与子代理汇聚。开启 `--enable-priority-scheduling` 或 `--schedule-policy lpm` 时，我们在请求完成释放后继轮次处加入了一个零参数的单步往返因果护栏（`release_now = now + 1e-6 if waiting_queue else now`）：当等待队列非空时，零思考时间的后继轮次不可能在物理上绕过 HTTP/ZMQ 往返抢先进入当前同一调度步。这一 2 行不变式将优先级调度误差从 `-16.29 pp` 压到 `0.0000 pp`，同时在全部 32 个 FCFS 基准格上保持命中率逐位不变。
+
+### 2.2 零阻塞 CUDA-Event 步耗时采集与混合预测器
+
+上游 `sglang-simulator-collect` 在每次 `Scheduler.run_batch` 前后插入两次阻塞式 `current_platform.synchronize()`，导致两个问题：一是 eager 模式下 3 轮触发 5,872 次同步，拖慢端到端耗时 `+2.00%` 并放大早期请求延迟 `+6.64%`；二是直接禁止在 SGLang 生产默认 `--enable-overlap-schedule` 模式下采集。
+
+我们的 `AsyncSchedulerCollectionHook`（`src/sglang_agentic_kvsim/simulator/async_collector.py`）做了三项改进：
+
+1. **64 对预热 CUDA Event 池与非阻塞回收**：在 `model_worker.forward_batch_generation` 的当前 CUDA 流上打点，每步通过非阻塞 `end_ev.query()` 回收已完成的 GPU 耗时，仅在 `/stop_profile` 排空最后几步。
+2. **原生 Overlap + CUDA Graph 支持**：在 1-step overlap 调度下，精确提取未重叠的调度器 CPU 尾开销 `max(0, wall(k+1,k) - gpu_ms(k-1))`，避免与 GPU 前向时间重复计数。RTX 4090 上 18 次交错 A/B 实测证实，Overlap + CUDA Graph 下端到端采集开销为 **`-0.01%`**（`65.215 ± 0.031s` vs `65.221 ± 0.013s`）、`0` 次同步、`881.7/881.7` 全量异步回收、`0` 丢失。
+3. **物理骨干 + 树模型残差外推**：预填充与解码分开拟合非负 `Ridge-5` 物理骨干与 50 棵树 `GBR` 残差，并对校准边界外的残差输入做平滑指数衰减 `exp(-dist)`，兼顾区间内高精度与边界外单调物理外推，纯 JSON 序列化无 pickle 风险。
+
+### 2.3 L1 GPU + L2 Host DRAM HiCache 联合建模
+
+我们把 `--enable-hierarchical-cache`、`--hicache-ratio`、`--hicache-size`、`--hicache-write-policy` 以及 PCIe 读写带宽完整接入了闭环回放器与纯 CPU HiSim 仿真器，并逐请求区分记录 `cached_tokens_device`（L1 显存命中）与 `cached_tokens_host`（L2 内存命中）。在 RTX 4090 上以 `64 MB` 固定页缓冲实测得到真实 PCIe 有效带宽 H2D `13.34 GB/s`、D2H `13.16 GB/s`（按 HiSim 内部 `0.85` 效率系数折算为名义 `15.69 / 15.48 GB/s` 输入），在 8 格真实 Weka 矩阵上实现 **总命中率 MAE `0.1916 pp`、MaxAE `0.4504 pp`**、L1 MAE `0.4695 pp`、L2 MAE `0.6611 pp`，完整还原 `28K` 槽位 `slru` 胜出到 `45K` 槽位 `lru` 反超的真实策略翻转。
+
+### 2.4 敏感度风险预警与最小真机复核集（`kvsim recommend`）
+
+在真实服务中，部分容量区间处于多会话抢占悬崖，真实 GPU 自身多次运行都会出现 `3–6 pp` 波动。针对这一物理特性，`kvsim recommend` 对每个容量同时在 `0.95x / 1.00x / 1.05x` 步耗时尺度下并行扫描候选策略：
+
+- 若冠军策略在微扰下发生翻转、或前两名差距小于 `0.5 pp`、或任一策略最大摆幅超过 `1.0 pp`（悬崖阈值），即标记为 `UNCERTAIN` 并输出仅包含潜在胜出者的最小真机复核集（通常仅 2 个策略）。
+- 在 23 个策略×容量组（92 次 RTX 4090 真机对照）上，这一机制将相对理论最优策略的平均遗憾从默认 Always-LRU 的 `1.1650 pp` 压到 **`0.0931 pp`**（下降 `92.0%`），最大遗憾从 `7.3229 pp` 压到 `1.1188 pp`，同时纯 CPU 扫描速度比 GPU 实测快 `25.8` 倍。
+
+## 3. 完整评测清单与对应报告索引
+
+| 实验维度 | 报告文件 | 关键实测指标 |
+| --- | --- | --- |
+| 五层 Mattson/SHARDS 机理消融 | [reports/mrc_mechanism_ablation.md](../reports/mrc_mechanism_ablation.md) | `29.14 -> 4.61 -> 2.36 -> 0.36 pp` |
+| 主 4×5 Weka 校准矩阵（20 格） | [reports/matrix_weka_4x5_report.md](../reports/matrix_weka_4x5_report.md) | MAE `0.2731 pp`, MaxAE `2.0436 pp` |
+| 留出 4×3 Weka 零重训（12 格） | [reports/heldout_weka_4x3_report.md](../reports/heldout_weka_4x3_report.md) | MAE `0.3197 pp`, MaxAE `0.6974 pp` |
+| 冻结盲测 4×3 Weka 零重训（12 格） | [reports/blind_weka_4x3_report.md](../reports/blind_weka_4x3_report.md) | MAE `0.6376 pp`, `3/3` Top-1 命中 |
+| 真实文本 SWE-bench 零样本（12 格） | [reports/swebench_text_4x3_report.md](../reports/swebench_text_4x3_report.md) | MAE `0.3513 pp`, `5/12` 格零误差 |
+| `/v1/chat/completions` 与官方 bench_serving | [reports/swebench_chat_and_upstream_bench.json](../reports/swebench_chat_and_upstream_bench.json) | `78/78` ok (`60.0123%` 精确对账), 官方基准 exit 0 |
+| 长解码 192-tok OOD（12 格） | [reports/long_decode_4x3_report.md](../reports/long_decode_4x3_report.md) | MAE `0.4308 pp`, MaxAE `1.1850 pp` |
+| 高压缩高分叉 OOD（12 格） | [reports/compaction_branch_4x3_report.md](../reports/compaction_branch_4x3_report.md) | CUDA-Event MAE `0.7257 pp` |
+| 第二模型 `Qwen3-1.7B` 与因果重评（97 格） | [reports/causal_ablation_and_reeval.md](../reports/causal_ablation_and_reeval.md) | 1.7B `1.39 -> 0.7442 pp`; Overlap 非悬崖 `0.0462 pp` |
+| L1+L2 HiCache 分层缓存（8 格 + 微测试） | [reports/hicache_l1_l2_report.md](../reports/hicache_l1_l2_report.md) | 总 MAE `0.1916 pp`, MaxAE `0.4504 pp`, Spearman `1.0` |
+| 零阻塞 CUDA-Event 采集器 A/B（18 次） | [reports/cuda_event_collector_ab.md](../reports/cuda_event_collector_ab.md) | Overlap+CG `-0.01%` 开销, `0` 同步 |
+| 23 组策略遗憾与敏感度审计（92 次） | [reports/policy_regret_and_sensitivity.md](../reports/policy_regret_and_sensitivity.md) | 遗憾 `1.165 -> 0.093 pp` (`-92.0%`), `25.8x` 加速 |
+| 真机流式 SSE A/B TTFT 提速（4 次） | [reports/live_ab_ttft.md](../reports/live_ab_ttft.md) | `+2.59 pp` 命中, `-3.57%` TTFT, `+3.37%` 吞吐 |
+| 跨配置鲁棒性 (`lpm`/优先级/`page=1`) | [reports/cross_config_verification.md](../reports/cross_config_verification.md) | MAE `1.2861 pp`, `priority=0.0000 pp` |
+| 精确输出对账链（3 套真机） | [reports/e2e_delivery_verification.md](../reports/e2e_delivery_verification.md) | 84/84 单请求 SHA-256 精确吻合 |
+| 256K 超长上下文与 1M 槽位纯 CPU 扩展 | [reports/scale_256k_cpu.json](../reports/scale_256k_cpu.json) | 16.0s, `1.41 GiB` 内存模拟 `256 GiB` HBM |

@@ -3,18 +3,27 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from sglang_agentic_kvsim import __version__
+from sglang_agentic_kvsim.doctor import render_doctor_report, run_environment_doctor
 from sglang_agentic_kvsim.evaluation import (
     build_capacity_plan,
     compare_runs,
+    compute_exact_lru_mrc,
+    compute_shards_mrc,
     evaluate_matrix,
     locate_first_divergence,
+    recommend_policies_for_dataset,
     render_markdown_report,
+    render_recommendation_markdown,
     run_naive_serial_lru_baseline,
     write_report_bundle,
 )
+from sglang_agentic_kvsim.presets import BUILTIN_PRESETS, list_presets, resolve_preset
 from sglang_agentic_kvsim.replay import (
     ClosedLoopReplayer,
     ReplayConfig,
@@ -32,9 +41,11 @@ from sglang_agentic_kvsim.simulator.calibration import calibrate_server_latency
 from sglang_agentic_kvsim.simulator.predictor import fit_calibrated_latency_model
 from sglang_agentic_kvsim.trace import (
     OutputReconciliationMode,
+    TextTraceConversionOptions,
     WekaConversionOptions,
     build_synthetic_reconciliation_dataset,
     compute_dataset_statistics,
+    convert_text_traces_to_dataset,
     convert_weka_jsonl,
     export_sglang_agentic_trace_json,
     load_dataset,
@@ -77,6 +88,36 @@ def _cmd_convert_weka(args: argparse.Namespace) -> int:
     save_dataset(dataset, Path(args.output))
     stats = compute_dataset_statistics(dataset)
     print(json.dumps(stats, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_convert_text(args: argparse.Namespace) -> int:
+    options = TextTraceConversionOptions(
+        dataset_name=args.dataset_name,
+        tokenizer_path=args.tokenizer_path,
+        source_dataset=args.source_dataset,
+        source_license=args.source_license,
+        source_revision=args.source_revision,
+        max_sessions=args.max_sessions,
+        session_offset=args.session_offset,
+        max_turns_per_session=args.max_turns,
+        max_context_tokens=args.max_context_tokens,
+        context_overflow_policy=args.overflow_policy,
+        time_scale=args.time_scale,
+        max_think_time_s=args.max_think_time_s,
+        min_output_tokens=args.min_output_tokens,
+        max_output_tokens=args.max_output_tokens,
+        session_arrival_stagger_s=args.arrival_stagger_s,
+        priority_mode=args.priority_mode,
+        keep_messages=not args.drop_messages,
+    )
+    dataset, conv_stats = convert_text_traces_to_dataset(Path(args.input), options)
+    save_dataset(dataset, Path(args.output))
+    out = {
+        "conversion_stats": conv_stats,
+        "dataset_stats": compute_dataset_statistics(dataset),
+    }
+    print(json.dumps(out, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -135,7 +176,153 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     return 1 if summary.num_failed > 0 else 0
 
 
+def _apply_preset_defaults(args: argparse.Namespace) -> dict:
+    preset_name = getattr(args, "preset", None)
+    if not preset_name:
+        if not getattr(args, "model_path", None):
+            raise ValueError("Either --preset or --model-path is required")
+        return {}
+    p = resolve_preset(preset_name)
+    if not getattr(args, "model_path", None):
+        args.model_path = p["model_path"]
+    if getattr(args, "predictor_artifact", None) is None and p["predictor_artifact"] is not None:
+        args.predictor_artifact = p["predictor_artifact"]
+        args.predictor_kind = p["predictor_kind"]
+    elif getattr(args, "predictor_artifact", None) is None and p["predictor_kind"] == "linear":
+        args.predictor_kind = "linear"
+    if getattr(args, "page_size", None) is None:
+        args.page_size = p["page_size"]
+    if getattr(args, "chunked_prefill_size", None) is None:
+        args.chunked_prefill_size = p["chunked_prefill_size"]
+    if hasattr(args, "enable_overlap_schedule") and not args.enable_overlap_schedule:
+        args.enable_overlap_schedule = p["enable_overlap_schedule"]
+    if hasattr(args, "client_dispatch_gap_ms") and args.client_dispatch_gap_ms is None:
+        args.client_dispatch_gap_ms = p["client_dispatch_gap_ms"]
+    if hasattr(args, "capacities") and not args.capacities:
+        args.capacities = p["default_capacities"]
+    return p
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    report = run_environment_doctor()
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(render_doctor_report(report))
+    return 0 if report["core_ready"] else 1
+
+
+def _cmd_presets(args: argparse.Namespace) -> int:
+    rows = list_presets()
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+    else:
+        print("Built-in model & hardware presets (usable via --preset <name> from any directory):")
+        for r in rows:
+            status = "ready" if (r["model_available"] and r["profile_available"]) else "missing"
+            print(f"  - {r['name']} [{status}]: {r['description']}")
+            print(f"    default capacities: {r['default_capacities']}, predictor: {r['predictor_kind']}")
+        print("\nBuilt-in sample datasets (usable via --dataset <uri>):")
+        print("  - sample:weka-mini")
+        print("  - sample:synthetic")
+    return 0
+
+
+VALID_POLICIES = ("lru", "slru", "tlru", "priority")
+
+
+def _parse_int_list(raw: Sequence[str | int] | None) -> list[int]:
+    if not raw:
+        return []
+    out: list[int] = []
+    for item in raw:
+        for part in str(item).split(","):
+            part = part.strip()
+            if part:
+                out.append(int(part))
+    return out
+
+
+def _parse_float_list(raw: Sequence[str | float] | None) -> list[float]:
+    if not raw:
+        return []
+    out: list[float] = []
+    for item in raw:
+        for part in str(item).split(","):
+            part = part.strip()
+            if part:
+                out.append(float(part))
+    return out
+
+
+def _parse_policy_list(raw: Sequence[str] | None) -> list[str]:
+    if not raw:
+        return list(VALID_POLICIES)
+    out: list[str] = []
+    for item in raw:
+        for part in str(item).split(","):
+            name = part.strip().lower()
+            if not name:
+                continue
+            if name not in VALID_POLICIES:
+                raise ValueError(
+                    f"Unsupported eviction policy '{name}'. Choose from: {', '.join(VALID_POLICIES)}"
+                )
+            if name not in out:
+                out.append(name)
+    return out or list(VALID_POLICIES)
+
+
+def _cmd_demo(args: argparse.Namespace) -> int:
+    dataset = load_dataset(args.dataset)
+    stats = compute_dataset_statistics(dataset)
+    print(f"=== kvsim demo ({dataset.metadata.dataset_name}) ===")
+    print(
+        f"Sessions: {stats['num_sessions']} (main={stats['num_main_sessions']}, "
+        f"subagent={stats['num_subagent_sessions']}), turns={stats['total_turns']}, "
+        f"prompt_tokens={stats['total_input_tokens']:,}, "
+        f"strict_append={stats['strict_append_ratio'] * 100:.1f}%, "
+        f"partial_branch={stats['partial_branch_ratio'] * 100:.1f}%, "
+        f"rollback={stats['length_rollback_ratio'] * 100:.1f}%"
+    )
+    caps = _parse_int_list(args.capacities)
+    exact = compute_exact_lru_mrc(dataset, caps, page_size=16)
+    shards = compute_shards_mrc(dataset, caps, page_size=16, sampling_rate=0.05)
+    print("\n--- Zero-GPU Exact vs SHARDS Miss-Ratio Curve (LRU, page_size=16) ---")
+    print("  KV Slots | Exact Hit (%) | SHARDS Hit (%) | Delta (pp)")
+    for ex, sh in zip(exact, shards.points, strict=True):
+        print(
+            f"  {ex.max_total_tokens:>8d} | {ex.hit_rate * 100:>12.2f}% | "
+            f"{sh.hit_rate * 100:>13.2f}% | {(sh.hit_rate - ex.hit_rate) * 100:>+9.2f}"
+        )
+    doc = run_environment_doctor()
+    if args.no_hisim or not doc["hisim_ready"]:
+        if not args.no_hisim:
+            print("\nHiSim runtime not installed in this environment; skipped closed-loop policy sweep.")
+            print("Run `kvsim doctor` for installation guidance.")
+        return 0
+    preset = resolve_preset(args.preset)
+    print(f"\n--- Pure-CPU Closed-Loop Policy Recommendation ({preset['name']}) ---")
+    rec = recommend_policies_for_dataset(
+        dataset,
+        model_path=preset["model_path"],
+        capacities=caps[:2],
+        predictor=PredictorConfig(
+            kind=PredictorKind(preset["predictor_kind"]),
+            artifact_path=preset["predictor_artifact"],
+        ),
+        perturbation_scales=(0.95, 1.0, 1.05),
+        page_size=preset["page_size"],
+        chunked_prefill_size=preset["chunked_prefill_size"],
+        disable_overlap_schedule=not preset["enable_overlap_schedule"],
+        max_workers=args.workers,
+    )
+    print(render_recommendation_markdown(rec))
+    return 0
+
+
 def _cmd_simulate(args: argparse.Namespace) -> int:
+    _apply_preset_defaults(args)
     dataset = load_dataset(args.dataset)
     policy_config = json.loads(args.policy_config) if args.policy_config else None
     predictor = PredictorConfig(
@@ -146,6 +333,7 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         decode_base_ms=args.decode_base_ms,
         per_decode_token_ms=args.per_decode_ms,
         knn_k=args.knn_k,
+        timing_scale=args.timing_scale,
     )
     config = SimulationConfig(
         model_path=args.model_path,
@@ -153,16 +341,24 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         eviction_policy=EvictionPolicy(args.policy),
         eviction_policy_config=policy_config,
         max_total_tokens=args.max_total_tokens,
-        page_size=args.page_size,
-        chunked_prefill_size=args.chunked_prefill_size,
+        page_size=args.page_size if args.page_size is not None else 16,
+        chunked_prefill_size=args.chunked_prefill_size if args.chunked_prefill_size is not None else 2048,
         max_prefill_tokens=args.max_prefill_tokens,
         max_running_requests=args.max_running_requests,
         schedule_policy=args.schedule_policy,
         enable_priority_scheduling=args.enable_priority_scheduling,
         send_priority=args.send_priority,
         disable_overlap_schedule=not args.enable_overlap_schedule,
+        enable_hierarchical_cache=args.enable_hierarchical_cache,
+        hicache_ratio=args.hicache_ratio,
+        hicache_size=args.hicache_size,
+        hicache_write_policy=args.hicache_write_policy,
+        hicache_io_backend=args.hicache_io_backend,
+        memory_read_bandwidth_gb=args.memory_read_bw_gb,
+        memory_write_bandwidth_gb=args.memory_write_bw_gb,
         output_mode=OutputReconciliationMode(args.output_mode),
         strict_exact_output=args.strict_exact_output,
+        client_dispatch_gap_ms=args.client_dispatch_gap_ms if args.client_dispatch_gap_ms is not None else 0.0,
         predictor=predictor,
     )
     _, summary = run_closed_loop_simulation(
@@ -213,6 +409,8 @@ def _cmd_calibrate_server(args: argparse.Namespace) -> int:
         chunked_prefill_size=args.chunked_prefill_size,
         mem_fraction_static=args.mem_fraction_static,
         enable_cuda_graph=args.enable_cuda_graph,
+        enable_overlap_schedule=args.enable_overlap_schedule,
+        collector_mode=args.collector_mode,
         max_outlier_ratio=args.max_outlier_ratio,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
@@ -232,6 +430,49 @@ def _cmd_diagnose(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_recommend(args: argparse.Namespace) -> int:
+    _apply_preset_defaults(args)
+    dataset = load_dataset(args.dataset)
+    capacities = _parse_int_list(args.capacities)
+    policies = _parse_policy_list(args.policies)
+    perturbation_scales = _parse_float_list(args.perturbation_scales)
+    target_hit_rates = _parse_float_list(args.target_hit_rates)
+    predictor = PredictorConfig(
+        kind=PredictorKind(args.predictor_kind),
+        artifact_path=args.predictor_artifact,
+    )
+    report = recommend_policies_for_dataset(
+        dataset,
+        model_path=args.model_path,
+        capacities=capacities,
+        predictor=predictor,
+        policies=policies,
+        perturbation_scales=perturbation_scales,
+        page_size=args.page_size if args.page_size is not None else 16,
+        chunked_prefill_size=args.chunked_prefill_size if args.chunked_prefill_size is not None else 2048,
+        max_prefill_tokens=args.max_prefill_tokens,
+        max_running_requests=args.max_running_requests,
+        schedule_policy=args.schedule_policy,
+        enable_priority_scheduling=args.enable_priority_scheduling,
+        disable_overlap_schedule=not args.enable_overlap_schedule,
+        uncertainty_margin_pp=args.uncertainty_margin_pp,
+        cliff_swing_threshold_pp=args.cliff_swing_threshold_pp,
+        target_hit_rates=target_hit_rates,
+        max_workers=args.workers,
+    )
+    md = render_recommendation_markdown(report)
+    if args.output_json:
+        out_json = Path(args.output_json)
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        out_json.write_text(json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    if args.output_md:
+        out_md = Path(args.output_md)
+        out_md.parent.mkdir(parents=True, exist_ok=True)
+        out_md.write_text(md, encoding="utf-8")
+    print(md)
+    return 0
+
+
 def _cmd_evaluate(args: argparse.Namespace) -> int:
     pairs = json.loads(Path(args.pairs_json).read_text(encoding="utf-8"))
     cells = []
@@ -239,19 +480,28 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     for entry in pairs:
         server_summary = _load_summary_json(Path(entry["server_summary"]))
         sim_summary = _load_summary_json(Path(entry["sim_summary"]))
+        srv_recs = (
+            _load_records_jsonl(Path(entry["server_records"]))
+            if entry.get("server_records")
+            else None
+        )
+        sim_recs = (
+            _load_records_jsonl(Path(entry["sim_records"]))
+            if entry.get("sim_records")
+            else None
+        )
         cells.append(
             compare_runs(
                 server_summary,
                 sim_summary,
                 server_repeat_std_pp=entry.get("server_repeat_std_pp"),
+                server_records=srv_recs,
+                sim_records=sim_recs,
             )
         )
-        if entry.get("server_records") and entry.get("sim_records"):
+        if srv_recs is not None and sim_recs is not None:
             key = f"{server_summary.policy}@{server_summary.max_total_tokens}"
-            divergences[key] = locate_first_divergence(
-                _load_records_jsonl(Path(entry["server_records"])),
-                _load_records_jsonl(Path(entry["sim_records"])),
-            )
+            divergences[key] = locate_first_divergence(srv_recs, sim_recs)
     matrix = evaluate_matrix(cells)
     plan = build_capacity_plan(cells)
     if args.output_dir:
@@ -270,7 +520,24 @@ def build_parser() -> argparse.ArgumentParser:
         prog="kvsim",
         description="Closed-loop agentic KV cache trace, replay, and HiSim CPU simulator CLI.",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_doc = sub.add_parser("doctor", help="Check environment, optional dependencies, GPU, and bundled presets")
+    p_doc.add_argument("--json", action="store_true")
+    p_doc.set_defaults(func=_cmd_doctor)
+
+    p_pre = sub.add_parser("presets", help="List built-in model/hardware presets and bundled sample traces")
+    p_pre.add_argument("--json", action="store_true")
+    p_pre.set_defaults(func=_cmd_presets)
+
+    p_demo = sub.add_parser("demo", help="Run zero-arg quickstart demo on bundled sample trace")
+    p_demo.add_argument("--dataset", default="sample:weka-mini")
+    p_demo.add_argument("--preset", choices=sorted(BUILTIN_PRESETS), default="qwen3-0.6b-rtx4090")
+    p_demo.add_argument("--capacities", nargs="+", default=["28672", "45056", "65536"])
+    p_demo.add_argument("--workers", "--max-workers", dest="workers", type=int, default=4)
+    p_demo.add_argument("--no-hisim", action="store_true")
+    p_demo.set_defaults(func=_cmd_demo)
 
     p_conv = sub.add_parser("convert-weka", help="Convert AgentX Weka JSONL into canonical trace")
     p_conv.add_argument("--input", required=True)
@@ -290,6 +557,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_conv.add_argument("--arrival-stagger-s", type=float, default=0.5)
     p_conv.add_argument("--priority-mode", choices=["uniform", "role_based", "session_tiered"], default="uniform")
     p_conv.set_defaults(func=_cmd_convert_weka)
+
+    p_txt = sub.add_parser(
+        "convert-text-traces",
+        help="Convert OpenAI/LMCache/SWE-bench text chat traces into tokenized canonical trace",
+    )
+    p_txt.add_argument("--input", required=True)
+    p_txt.add_argument("--output", required=True)
+    p_txt.add_argument("--dataset-name", required=True)
+    p_txt.add_argument("--tokenizer-path", required=True)
+    p_txt.add_argument("--source-dataset", default="sammshen/lmcache-agentic-traces")
+    p_txt.add_argument("--source-license", default="CC-BY-4.0")
+    p_txt.add_argument("--source-revision", default=None)
+    p_txt.add_argument("--max-sessions", type=int, default=None)
+    p_txt.add_argument("--session-offset", type=int, default=0)
+    p_txt.add_argument("--max-turns", type=int, default=None)
+    p_txt.add_argument("--max-context-tokens", type=int, default=28672)
+    p_txt.add_argument("--overflow-policy", choices=["drop_turn", "truncate_tail"], default="drop_turn")
+    p_txt.add_argument("--time-scale", type=float, default=1.0)
+    p_txt.add_argument("--max-think-time-s", type=float, default=1.0)
+    p_txt.add_argument("--min-output-tokens", type=int, default=1)
+    p_txt.add_argument("--max-output-tokens", type=int, default=96)
+    p_txt.add_argument("--arrival-stagger-s", type=float, default=0.25)
+    p_txt.add_argument("--priority-mode", choices=["uniform", "session_tiered"], default="session_tiered")
+    p_txt.add_argument("--drop-messages", action="store_true")
+    p_txt.set_defaults(func=_cmd_convert_text)
 
     p_stats = sub.add_parser("stats", help="Print dataset statistics")
     p_stats.add_argument("--dataset", required=True)
@@ -323,19 +615,27 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sim = sub.add_parser("simulate", help="Run pure-CPU HiSim closed-loop simulation")
     p_sim.add_argument("--dataset", required=True)
-    p_sim.add_argument("--model-path", required=True)
+    p_sim.add_argument("--preset", choices=sorted(BUILTIN_PRESETS), default=None)
+    p_sim.add_argument("--model-path", default=None)
     p_sim.add_argument("--tokenizer-path", default=None)
     p_sim.add_argument("--policy", choices=["lru", "slru", "tlru", "priority"], default="lru")
     p_sim.add_argument("--policy-config", default=None)
     p_sim.add_argument("--max-total-tokens", type=int, required=True)
-    p_sim.add_argument("--page-size", type=int, default=16)
-    p_sim.add_argument("--chunked-prefill-size", type=int, default=2048)
+    p_sim.add_argument("--page-size", type=int, default=None)
+    p_sim.add_argument("--chunked-prefill-size", type=int, default=None)
     p_sim.add_argument("--max-prefill-tokens", type=int, default=16384)
     p_sim.add_argument("--max-running-requests", type=int, default=64)
     p_sim.add_argument("--schedule-policy", default="fcfs")
     p_sim.add_argument("--enable-priority-scheduling", action="store_true")
     p_sim.add_argument("--send-priority", action="store_true")
     p_sim.add_argument("--enable-overlap-schedule", action="store_true")
+    p_sim.add_argument("--enable-hierarchical-cache", action="store_true")
+    p_sim.add_argument("--hicache-ratio", type=float, default=None)
+    p_sim.add_argument("--hicache-size", type=int, default=0)
+    p_sim.add_argument("--hicache-write-policy", default="write_through")
+    p_sim.add_argument("--hicache-io-backend", default="kernel")
+    p_sim.add_argument("--memory-read-bw-gb", type=float, default=None)
+    p_sim.add_argument("--memory-write-bw-gb", type=float, default=None)
     p_sim.add_argument("--output-mode", choices=["fixed_history", "exact_output"], default="fixed_history")
     p_sim.add_argument("--strict-exact-output", action="store_true")
     p_sim.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default="linear")
@@ -345,6 +645,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--per-extend-ms", type=float, default=0.03)
     p_sim.add_argument("--decode-base-ms", type=float, default=5.0)
     p_sim.add_argument("--per-decode-ms", type=float, default=0.0005)
+    p_sim.add_argument("--timing-scale", type=float, default=1.0)
+    p_sim.add_argument("--client-dispatch-gap-ms", type=float, default=None)
     p_sim.add_argument("--output-dir", default=None)
     p_sim.set_defaults(func=_cmd_simulate)
 
@@ -374,6 +676,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_calsrv.add_argument("--chunked-prefill-size", type=int, default=2048)
     p_calsrv.add_argument("--mem-fraction-static", type=float, default=0.88)
     p_calsrv.add_argument("--enable-cuda-graph", action="store_true")
+    p_calsrv.add_argument("--enable-overlap-schedule", action="store_true")
+    p_calsrv.add_argument(
+        "--collector-mode",
+        choices=["cuda_event", "sync"],
+        default="cuda_event",
+    )
     p_calsrv.add_argument("--max-outlier-ratio", type=float, default=4.0)
     p_calsrv.set_defaults(func=_cmd_calibrate_server)
 
@@ -389,13 +697,67 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--output-dir", default=None)
     p_eval.set_defaults(func=_cmd_evaluate)
 
+    p_rec = sub.add_parser(
+        "recommend",
+        help="Run pure-CPU policy sweep with timing-perturbation sensitivity risk flagging",
+    )
+    p_rec.add_argument("--dataset", required=True)
+    p_rec.add_argument("--preset", choices=sorted(BUILTIN_PRESETS), default=None)
+    p_rec.add_argument("--model-path", default=None)
+    p_rec.add_argument("--capacities", nargs="+", default=None)
+    p_rec.add_argument(
+        "--policies",
+        nargs="+",
+        default=list(VALID_POLICIES),
+    )
+    p_rec.add_argument("--predictor-kind", choices=["linear", "calibrated_ml", "replay_knn"], default="calibrated_ml")
+    p_rec.add_argument("--predictor-artifact", default=None)
+    p_rec.add_argument("--perturbation-scales", nargs="+", default=["0.95", "1.0", "1.05"])
+    p_rec.add_argument("--page-size", type=int, default=None)
+    p_rec.add_argument("--chunked-prefill-size", type=int, default=None)
+    p_rec.add_argument("--max-prefill-tokens", type=int, default=16384)
+    p_rec.add_argument("--max-running-requests", type=int, default=64)
+    p_rec.add_argument("--schedule-policy", default="fcfs")
+    p_rec.add_argument("--enable-priority-scheduling", action="store_true")
+    p_rec.add_argument("--enable-overlap-schedule", action="store_true")
+    p_rec.add_argument("--uncertainty-margin-pp", type=float, default=0.5)
+    p_rec.add_argument("--cliff-swing-threshold-pp", type=float, default=1.0)
+    p_rec.add_argument("--target-hit-rates", nargs="+", default=["0.5", "0.7", "0.85"])
+    p_rec.add_argument("--workers", "--max-workers", dest="workers", type=int, default=4)
+    p_rec.add_argument("--output-json", default=None)
+    p_rec.add_argument("--output-md", default=None)
+    p_rec.set_defaults(func=_cmd_recommend)
+
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    debug = os.getenv("KVSIM_DEBUG", "").lower() in ("1", "true", "yes")
+    try:
+        return int(args.func(args))
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        return 130
+    except ModuleNotFoundError as exc:
+        if debug:
+            raise
+        mod = exc.name or str(exc)
+        hint = "Run `kvsim doctor` to inspect missing optional dependencies."
+        if "sglang_simulator" in mod or mod == "sglang":
+            hint = "Install sglang and sglang-simulator for HiSim simulation, or run `kvsim doctor`."
+        elif "transformers" in mod:
+            hint = 'Run `pip install "sglang-agentic-kvsim[text]"` for text trace tokenization.'
+        elif "modelscope" in mod:
+            hint = 'Run `pip install "sglang-agentic-kvsim[modelscope]"` for ms:// datasets.'
+        print(f"Error: missing optional module '{mod}'. {hint}", file=sys.stderr)
+        return 2
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        if debug:
+            raise
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

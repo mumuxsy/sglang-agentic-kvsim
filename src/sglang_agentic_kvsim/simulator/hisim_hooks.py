@@ -26,6 +26,11 @@ class _Request:
             raise RuntimeError(
                 f"Unexpected output tokens for {s.request_id}: {len(outputs)} vs {s.output_len}"
             )
+        dev_hits = int(getattr(req, "cached_tokens_device", 0))
+        host_hits = int(getattr(req, "cached_tokens_host", 0))
+        storage_hits = int(getattr(req, "cached_tokens_storage", 0))
+        if req.cached_tokens > 0 and dev_hits == 0 and host_hits == 0 and storage_hits == 0:
+            dev_hits = int(req.cached_tokens)
         return RequestExecutionRecord(
             request_id=s.request_id,
             session_id=s.session_id,
@@ -45,6 +50,9 @@ class _Request:
             expected_output_len=s.output_len,
             completion_tokens=len(outputs),
             cached_tokens=req.cached_tokens,
+            cached_tokens_device=dev_hits,
+            cached_tokens_host=host_hits,
+            cached_tokens_storage=storage_hits,
             input_sha256=s.input_sha256,
             output_sha256=token_ids_sha256(outputs),
             prefix_lcp_with_prev_turn=s.prefix_lcp_with_prev_turn,
@@ -72,8 +80,17 @@ def _server_args(config: SimulationConfig):
             "enable_priority_scheduling",
             "disable_overlap_schedule",
             "enable_session_radix_cache",
+            "enable_hierarchical_cache",
         }
     )
+    if config.enable_hierarchical_cache:
+        fields.update(
+            hicache_ratio=config.hicache_ratio,
+            hicache_size=config.hicache_size,
+            hicache_write_policy=config.hicache_write_policy,
+            hicache_io_backend=config.hicache_io_backend,
+            hicache_mem_layout=config.hicache_mem_layout,
+        )
     fields.update(
         device="cpu",
         load_format="dummy",
@@ -109,9 +126,14 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
     from sglang_simulator.simulation.sglang.scheduler import C_SchedulerHook, request_stats_manager
 
     latency = CalibratedBatchLatencyModel(config.predictor)
+    platform_cfg: dict = {"accelerator": {"name": "cpu"}}
+    if config.memory_read_bandwidth_gb is not None:
+        platform_cfg["memory_read_bandwidth_gb"] = config.memory_read_bandwidth_gb
+    if config.memory_write_bandwidth_gb is not None:
+        platform_cfg["memory_write_bandwidth_gb"] = config.memory_write_bandwidth_gb
     ConfigManager._raw_config = {
         "scheduler": {"ignore_cpu_overhead": True},
-        "platform": {"accelerator": {"name": "cpu"}},
+        "platform": platform_cfg,
     }
     ConfigManager.get_inference_time_predictor = hisim_predictor_factory(latency)
     args, effective = _server_args(config)
@@ -121,6 +143,7 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
         DeterministicBlockTokenCodec.from_metadata(dataset.metadata),
         config.output_mode,
         strict_exact_output=config.strict_exact_output,
+        client_dispatch_gap_s=config.client_dispatch_gap_ms / 1000.0,
     )
     active: dict[str, _Request] = {}
     order = []

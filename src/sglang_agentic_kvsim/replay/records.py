@@ -26,6 +26,12 @@ class EffectiveServerConfig(BaseModel):
     disable_decode_cuda_graph: bool | None = None
     disable_prefill_cuda_graph: bool | None = None
     enable_mixed_chunk: bool | None = None
+    enable_hierarchical_cache: bool = False
+    hicache_ratio: float | None = None
+    hicache_size: int | None = None
+    hicache_write_policy: str | None = None
+    hicache_io_backend: str | None = None
+    hicache_mem_layout: str | None = None
 
 
 class PrometheusSnapshot(BaseModel):
@@ -63,6 +69,9 @@ class RequestExecutionRecord(BaseModel):
     expected_output_len: int
     completion_tokens: int
     cached_tokens: int
+    cached_tokens_device: int | None = None
+    cached_tokens_host: int | None = None
+    cached_tokens_storage: int | None = None
     first_chunk_cached_tokens: int | None = None
     input_sha256: str
     output_sha256: str | None = None
@@ -91,8 +100,12 @@ class RunSummary(BaseModel):
     num_failed: int
     total_prompt_tokens: int
     total_cached_tokens: int
+    total_cached_tokens_device: int | None = None
+    total_cached_tokens_host: int | None = None
     total_completion_tokens: int
     token_weighted_hit_rate: float
+    device_token_weighted_hit_rate: float | None = None
+    host_token_weighted_hit_rate: float | None = None
     prometheus_delta_hit_rate: float | None = None
     gauge_mean_hit_rate: float | None = None
     duration_s: float

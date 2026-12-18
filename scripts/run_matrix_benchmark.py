@@ -362,7 +362,15 @@ def main() -> int:
                     dataset, cal_cfg, output_dir=cal_dir
                 )
 
-            cell = compare_runs(srv_summary, cal_summary, server_repeat_std_pp=repeat_std_pp)
+            expected_turn_ids = [t.turn_id for s in dataset.sessions for t in s.turns]
+            cell = compare_runs(
+                srv_summary,
+                cal_summary,
+                server_repeat_std_pp=repeat_std_pp,
+                server_records=srv_records,
+                sim_records=cal_records,
+                expected_turn_ids=expected_turn_ids,
+            )
             calibrated_cells.append(cell)
             div = locate_first_divergence(srv_records, cal_records)
             divergences[key] = div
@@ -425,7 +433,8 @@ def main() -> int:
                 flush=True,
             )
 
-    matrix = evaluate_matrix(calibrated_cells)
+    expected_grid = [(policy, cap) for cap in args.capacities for policy in args.policies]
+    matrix = evaluate_matrix(calibrated_cells, expected_cells=expected_grid)
     plan = build_capacity_plan(calibrated_cells)
     ablations = []
     if args.run_ablations and serial_cells and linear_cells:

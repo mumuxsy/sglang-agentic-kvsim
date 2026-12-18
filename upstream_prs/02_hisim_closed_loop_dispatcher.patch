@@ -1,0 +1,298 @@
+diff --git a/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/closed_loop.py b/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/closed_loop.py
+new file mode 100644
+index 00000000..b6cc4d72
+--- /dev/null
++++ b/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/closed_loop.py
+@@ -0,0 +1,135 @@
++from __future__ import annotations
++
++import heapq
++from dataclasses import dataclass, field
++from typing import Any
++
++
++@dataclass(frozen=True)
++class ClosedLoopTurn:
++    rid: str
++    session_id: str
++    turn_index: int
++    payload: Any
++    arrival_time_s: float = 0.0
++    think_time_s: float = 0.0
++    depends_on: tuple[str, ...] = ()
++    spawn_delay_s: float = 0.0
++
++
++class ClosedLoopDispatcher:
++    def __init__(self, turns: list[ClosedLoopTurn], turnaround_epsilon_s: float = 1e-6) -> None:
++        self._turns: dict[str, ClosedLoopTurn] = {}
++        self._dependents: dict[str, list[str]] = {}
++        self._remaining_deps: dict[str, int] = {}
++        self._dep_finish_max: dict[str, float] = {}
++        self._ready_heap: list[tuple[float, int, str, int, str]] = []
++        self._seq = 0
++        self._in_flight: set[str] = set()
++        self._finished: set[str] = set()
++        self._turnaround_epsilon_s = float(turnaround_epsilon_s)
++
++        for turn in turns:
++            if turn.rid in self._turns:
++                raise ValueError(f"Duplicate closed-loop rid: {turn.rid}")
++            self._turns[turn.rid] = turn
++            self._dependents.setdefault(turn.rid, [])
++
++        for turn in turns:
++            deps = tuple(dict.fromkeys(turn.depends_on))
++            for dep in deps:
++                if dep not in self._turns:
++                    raise ValueError(f"Turn {turn.rid} depends on unknown rid {dep}")
++                self._dependents[dep].append(turn.rid)
++            self._remaining_deps[turn.rid] = len(deps)
++            self._dep_finish_max[turn.rid] = 0.0
++
++        self._validate_acyclic()
++
++        for turn in turns:
++            if self._remaining_deps[turn.rid] == 0:
++                self._push_ready(turn, max(0.0, float(turn.arrival_time_s)))
++
++    def _validate_acyclic(self) -> None:
++        in_degree = dict(self._remaining_deps)
++        queue = [rid for rid, deg in in_degree.items() if deg == 0]
++        visited = 0
++        while queue:
++            rid = queue.pop()
++            visited += 1
++            for child in self._dependents.get(rid, ()):
++                in_degree[child] -= 1
++                if in_degree[child] == 0:
++                    queue.append(child)
++        if visited != len(self._turns):
++            raise ValueError("Closed-loop dependency graph contains a cycle")
++
++    def _push_ready(self, turn: ClosedLoopTurn, ready_time_s: float) -> None:
++        self._seq += 1
++        heapq.heappush(
++            self._ready_heap,
++            (float(ready_time_s), self._seq, turn.session_id, int(turn.turn_index), turn.rid),
++        )
++
++    @property
++    def total_turns(self) -> int:
++        return len(self._turns)
++
++    @property
++    def finished_count(self) -> int:
++        return len(self._finished)
++
++    @property
++    def is_complete(self) -> bool:
++        return len(self._finished) == len(self._turns)
++
++    def has_ready_or_future(self) -> bool:
++        return bool(self._ready_heap)
++
++    def next_ready_time_s(self) -> float | None:
++        if not self._ready_heap:
++            return None
++        return self._ready_heap[0][0]
++
++    def pop_ready(self, now_s: float) -> list[ClosedLoopTurn]:
++        released: list[ClosedLoopTurn] = []
++        while self._ready_heap and self._ready_heap[0][0] <= now_s:
++            _, _, _, _, rid = heapq.heappop(self._ready_heap)
++            self._in_flight.add(rid)
++            released.append(self._turns[rid])
++        return released
++
++    def on_request_finished(
++        self,
++        rid: str,
++        finish_time_s: float,
++        has_waiting_requests: bool = False,
++    ) -> list[str]:
++        if rid not in self._turns or rid in self._finished:
++            return []
++        self._in_flight.discard(rid)
++        self._finished.add(rid)
++        base_release = float(finish_time_s) + (
++            self._turnaround_epsilon_s if has_waiting_requests else 0.0
++        )
++        unblocked: list[str] = []
++        for child_rid in self._dependents.get(rid, ()):
++            self._dep_finish_max[child_rid] = max(
++                self._dep_finish_max[child_rid],
++                base_release,
++            )
++            self._remaining_deps[child_rid] -= 1
++            if self._remaining_deps[child_rid] == 0:
++                child = self._turns[child_rid]
++                delay = max(0.0, float(child.think_time_s)) + max(0.0, float(child.spawn_delay_s))
++                ready_at = max(float(child.arrival_time_s), self._dep_finish_max[child_rid] + delay)
++                self._push_ready(child, ready_at)
++                unblocked.append(child_rid)
++        return unblocked
++
++    def check_deadlock(self) -> None:
++        if not self.is_complete and not self._ready_heap and not self._in_flight:
++            pending = sorted(set(self._turns) - self._finished)
++            raise RuntimeError(
++                f"ClosedLoopDispatcher deadlocked with {len(pending)} unfinished turns: {pending[:5]}"
++            )
+diff --git a/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/scheduler.py b/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/scheduler.py
+index df714fd7..d80b59bb 100644
+--- a/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/scheduler.py
++++ b/tools/sglang-simulator/src/sglang_simulator/simulation/sglang/scheduler.py
+@@ -130,6 +130,7 @@ class ReqDispatcher:
+         ] = []  # tuple(created time, salt, request)
+         self.offline_recv_all_requests = False
+         self.profile_active = False
++        self.closed_loop_dispatcher = None
+ 
+     @staticmethod
+     def simulation_created_time_s(simulation_args: dict) -> float:
+@@ -137,16 +138,43 @@ class ReqDispatcher:
+             return simulation_args["created_time_ms"] / 1000.0
+         return simulation_args["created_time"]
+ 
++    def attach_closed_loop(self, dispatcher: Any) -> None:
++        self.closed_loop_dispatcher = dispatcher
++
++    def on_request_finished(
++        self,
++        rid: str,
++        finish_time_s: float,
++        has_waiting_requests: bool = False,
++    ) -> list[str]:
++        if self.closed_loop_dispatcher is None:
++            return []
++        return self.closed_loop_dispatcher.on_request_finished(
++            rid,
++            finish_time_s,
++            has_waiting_requests=has_waiting_requests,
++        )
++
+     def has_next(self) -> bool:
++        if self.closed_loop_dispatcher is not None:
++            return self.closed_loop_dispatcher.has_ready_or_future() or len(self.future_queue) > 0
+         return len(self.future_queue) > 0
+ 
+     def next_req_from_future_ts(self) -> float:
+-        return self.future_queue[0][0]
++        candidates = []
++        if self.future_queue:
++            candidates.append(self.future_queue[0][0])
++        if self.closed_loop_dispatcher is not None:
++            cl_next = self.closed_loop_dispatcher.next_ready_time_s()
++            if cl_next is not None:
++                candidates.append(cl_next)
++        return min(candidates)
+ 
+     def reset(self) -> None:
+         self.immediate_release_requests.clear()
+         self.future_queue.clear()
+         self.offline_recv_all_requests = False
++        self.closed_loop_dispatcher = None
+ 
+     def add(self, reqs: list):
+         if self.mode == SimulationMode.BLOCKING:
+@@ -213,7 +241,11 @@ class ReqDispatcher:
+         recv_reqs.extend(self.immediate_release_requests)
+         self.immediate_release_requests.clear()
+ 
+-        if self.mode == SimulationMode.OFFLINE and self.offline_recv_all_requests:
++        if self.mode == SimulationMode.OFFLINE and self.closed_loop_dispatcher is not None:
++            current_timestamp = StateManager.get_global_clock()
++            for turn in self.closed_loop_dispatcher.pop_ready(current_timestamp):
++                recv_reqs.append(turn.payload)
++        elif self.mode == SimulationMode.OFFLINE and self.offline_recv_all_requests:
+             # Process the arrived requests only after all requests have been added to the future queue
+             current_timestamp = StateManager.get_global_clock()
+             while len(self.future_queue) > 0:
+diff --git a/tools/sglang-simulator/test/test_closed_loop_dispatcher.py b/tools/sglang-simulator/test/test_closed_loop_dispatcher.py
+new file mode 100644
+index 00000000..9193b006
+--- /dev/null
++++ b/tools/sglang-simulator/test/test_closed_loop_dispatcher.py
+@@ -0,0 +1,81 @@
++import pytest
++
++from sglang_simulator.simulation.sglang.closed_loop import (
++    ClosedLoopDispatcher,
++    ClosedLoopTurn,
++)
++
++
++def test_multiturn_causal_release_and_subagent_fork_join() -> None:
++    turns = [
++        ClosedLoopTurn(rid="s0_t0", session_id="s0", turn_index=0, payload="p0", arrival_time_s=0.0),
++        ClosedLoopTurn(
++            rid="child_a",
++            session_id="child_a",
++            turn_index=0,
++            payload="pa",
++            depends_on=("s0_t0",),
++            spawn_delay_s=0.05,
++        ),
++        ClosedLoopTurn(
++            rid="child_b",
++            session_id="child_b",
++            turn_index=0,
++            payload="pb",
++            depends_on=("s0_t0",),
++            spawn_delay_s=0.10,
++        ),
++        ClosedLoopTurn(
++            rid="s0_t1",
++            session_id="s0",
++            turn_index=1,
++            payload="p1",
++            depends_on=("s0_t0", "child_a", "child_b"),
++            think_time_s=0.25,
++        ),
++    ]
++    disp = ClosedLoopDispatcher(turns)
++    assert [t.rid for t in disp.pop_ready(0.0)] == ["s0_t0"]
++    assert disp.pop_ready(10.0) == []
++
++    unblocked = disp.on_request_finished("s0_t0", finish_time_s=1.0)
++    assert set(unblocked) == {"child_a", "child_b"}
++    assert disp.next_ready_time_s() == pytest.approx(1.05)
++    assert [t.rid for t in disp.pop_ready(1.06)] == ["child_a"]
++    assert [t.rid for t in disp.pop_ready(1.10)] == ["child_b"]
++
++    assert disp.on_request_finished("child_a", finish_time_s=2.0) == []
++    assert disp.on_request_finished("child_b", finish_time_s=2.4) == ["s0_t1"]
++    assert disp.next_ready_time_s() == pytest.approx(2.65)
++    assert disp.pop_ready(2.60) == []
++    assert [t.rid for t in disp.pop_ready(2.65)] == ["s0_t1"]
++    disp.on_request_finished("s0_t1", finish_time_s=3.0)
++    assert disp.is_complete
++
++
++def test_one_tick_turnaround_guard_prevents_zero_think_queue_jump() -> None:
++    turns = [
++        ClosedLoopTurn(rid="s0_t0", session_id="s0", turn_index=0, payload="p0", arrival_time_s=0.0),
++        ClosedLoopTurn(
++            rid="s0_t1",
++            session_id="s0",
++            turn_index=1,
++            payload="p1",
++            depends_on=("s0_t0",),
++            think_time_s=0.0,
++        ),
++    ]
++    disp = ClosedLoopDispatcher(turns, turnaround_epsilon_s=1e-6)
++    disp.pop_ready(0.0)
++    disp.on_request_finished("s0_t0", finish_time_s=1.5, has_waiting_requests=True)
++    assert disp.pop_ready(1.5) == []
++    assert [t.rid for t in disp.pop_ready(1.5 + 1e-6)] == ["s0_t1"]
++
++
++def test_cycle_detection_fails_closed() -> None:
++    turns = [
++        ClosedLoopTurn(rid="a", session_id="s", turn_index=0, payload="a", depends_on=("b",)),
++        ClosedLoopTurn(rid="b", session_id="s", turn_index=1, payload="b", depends_on=("a",)),
++    ]
++    with pytest.raises(ValueError, match="cycle"):
++        ClosedLoopDispatcher(turns)

@@ -13,8 +13,10 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from statistics import median
+from typing import Any, Literal
 
 import numpy as np
 
@@ -74,7 +76,8 @@ def _post_admin(url: str, endpoint: str, retries: int = 10) -> None:
 
 
 def _warmup_server(url: str, max_total_tokens: int) -> None:
-    lengths = [64, 512, 2048, min(8192, max(2048, max_total_tokens // 4))]
+    cap_limit = max(32, max_total_tokens // 2)
+    lengths = sorted({min(n, cap_limit) for n in (64, 512, 2048, min(8192, max(2048, max_total_tokens // 4)))})
     for length in lengths:
         payload = json.dumps(
             {
@@ -124,6 +127,28 @@ def _detect_sglang_version() -> str:
         return "unknown"
 
 
+def estimate_client_dispatch_gap_ms(records: list[Any]) -> dict[str, float | int]:
+    ready_recs = [
+        r for r in records if getattr(r, "success", False) and r.logical_ready_time_s is not None
+    ]
+    ready_recs.sort(key=lambda r: (float(r.logical_ready_time_s), float(r.submit_time_s)))
+    gaps_ms: list[float] = []
+    for prev, curr in pairwise(ready_recs):
+        if abs(float(curr.logical_ready_time_s) - float(prev.logical_ready_time_s)) <= 0.002:
+            gap = (float(curr.submit_time_s) - float(prev.submit_time_s)) * 1000.0
+            if 0.0 <= gap < 50.0:
+                gaps_ms.append(gap)
+    if not gaps_ms:
+        return {"median_ms": 0.0, "p90_ms": 0.0, "sample_pairs": 0}
+    gaps_sorted = sorted(gaps_ms)
+    p90_idx = min(len(gaps_sorted) - 1, int(0.9 * (len(gaps_sorted) - 1)))
+    return {
+        "median_ms": float(median(gaps_sorted)),
+        "p90_ms": float(gaps_sorted[p90_idx]),
+        "sample_pairs": len(gaps_sorted),
+    }
+
+
 def _collect_pass(
     *,
     model_path: str,
@@ -133,26 +158,39 @@ def _collect_pass(
     chunked_prefill_size: int,
     mem_fraction_static: float,
     enable_cuda_graph: bool,
+    enable_overlap_schedule: bool,
+    collector_mode: Literal["cuda_event", "sync"],
     work_dir: Path,
-) -> list[dict]:
-    collector_bin = Path(sys.executable).with_name("sglang-simulator-collect")
-    if not collector_bin.is_file():
-        raise FileNotFoundError(f"Missing sglang-simulator-collect at {collector_bin}")
-
+) -> tuple[list[dict], list[Any], dict[str, Any]]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
     out_dir = work_dir / f"cap_{max_total_tokens}"
     out_dir.mkdir(parents=True, exist_ok=True)
     log_path = work_dir / f"server_cap_{max_total_tokens}.log"
 
+    if collector_mode == "sync":
+        if enable_overlap_schedule:
+            raise ValueError("collector_mode='sync' requires enable_overlap_schedule=False")
+        collector_bin = Path(sys.executable).with_name("sglang-simulator-collect")
+        if not collector_bin.is_file():
+            raise FileNotFoundError(f"Missing sglang-simulator-collect at {collector_bin}")
+        cmd_prefix = [str(collector_bin)]
+    else:
+        cmd_prefix = [
+            sys.executable,
+            "-m",
+            "sglang_agentic_kvsim.simulator.async_collector",
+            f"--collector-mode={collector_mode}",
+        ]
+
     cmd = [
-        str(collector_bin),
+        *cmd_prefix,
         f"--collection-output-dir={out_dir}",
         f"--model-path={model_path}",
         "--host=127.0.0.1",
         f"--port={port}",
         "--attention-backend=triton",
-        "--disable-overlap-schedule",
+        *([] if enable_overlap_schedule else ["--disable-overlap-schedule"]),
         *(
             []
             if enable_cuda_graph
@@ -167,6 +205,7 @@ def _collect_pass(
     ]
 
     dataset = load_dataset(dataset_path)
+    records: list[Any] = []
     with log_path.open("wb") as log_file:
         proc = subprocess.Popen(
             cmd,
@@ -188,14 +227,15 @@ def _collect_pass(
                     scrape_metrics=True,
                 )
             )
-            _, summary = asyncio.run(replayer.run(dataset))
+            records, summary = asyncio.run(replayer.run(dataset))
             _post_admin(url, "/stop_profile")
             if summary.num_failed > 0:
                 raise RuntimeError(
                     f"Calibration pass cap={max_total_tokens} had {summary.num_failed} failed requests"
                 )
             print(
-                f"Collected cap={max_total_tokens}: reqs={summary.num_succeeded}/{summary.num_requests}, "
+                f"Collected cap={max_total_tokens} ({collector_mode}, overlap={enable_overlap_schedule}): "
+                f"reqs={summary.num_succeeded}/{summary.num_requests}, "
                 f"hit_rate={summary.token_weighted_hit_rate * 100:.2f}%, duration={summary.duration_s:.2f}s",
                 flush=True,
             )
@@ -212,7 +252,11 @@ def _collect_pass(
                 stripped = line.strip()
                 if stripped:
                     rows.append(json.loads(stripped))
-    return rows
+    stats_files = sorted(out_dir.rglob("*collector_stats.json"))
+    collector_stats: dict[str, Any] = {}
+    if stats_files:
+        collector_stats = json.loads(stats_files[0].read_text(encoding="utf-8"))
+    return rows, records, collector_stats
 
 
 def _filter_cold_start_outliers(
@@ -344,13 +388,17 @@ def calibrate_server_latency(
     chunked_prefill_size: int = 2048,
     mem_fraction_static: float = 0.88,
     enable_cuda_graph: bool = False,
+    enable_overlap_schedule: bool = False,
+    collector_mode: Literal["cuda_event", "sync"] = "cuda_event",
     max_outlier_ratio: float = 4.0,
 ) -> dict[str, Any]:
     all_steps: list[dict] = []
+    all_records: list[Any] = []
+    pass_stats: dict[str, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(prefix="kvsim_collect_") as tmp:
         tmp_dir = Path(tmp)
         for cap in capacities:
-            steps = _collect_pass(
+            steps, recs, cstats = _collect_pass(
                 model_path=model_path,
                 dataset_path=dataset_path,
                 max_total_tokens=cap,
@@ -358,9 +406,14 @@ def calibrate_server_latency(
                 chunked_prefill_size=chunked_prefill_size,
                 mem_fraction_static=mem_fraction_static,
                 enable_cuda_graph=enable_cuda_graph,
+                enable_overlap_schedule=enable_overlap_schedule,
+                collector_mode=collector_mode,
                 work_dir=tmp_dir,
             )
             all_steps.extend(steps)
+            all_records.extend(recs)
+            if cstats:
+                pass_stats[str(cap)] = cstats
 
     if steps_output is not None:
         steps_output.parent.mkdir(parents=True, exist_ok=True)
@@ -371,22 +424,27 @@ def calibrate_server_latency(
     clean_steps, outliers_excluded = _filter_cold_start_outliers(all_steps, max_outlier_ratio)
     val_metrics = _evaluate_random_split(all_steps, max_outlier_ratio)
     holdout_metrics = _evaluate_run_holdout(all_steps, max_outlier_ratio)
+    dispatch_gap = estimate_client_dispatch_gap_ms(all_records)
     env_metadata = {
         "model_name": Path(model_path).name,
         "gpu_name": _detect_gpu_name(),
         "sglang_version": _detect_sglang_version(),
         "attention_backend": "triton",
-        "disable_overlap_schedule": True,
+        "collector_mode": collector_mode,
+        "disable_overlap_schedule": not enable_overlap_schedule,
         "disable_decode_cuda_graph": not enable_cuda_graph,
         "disable_prefill_cuda_graph": not enable_cuda_graph,
         "page_size": page_size,
         "chunked_prefill_size": chunked_prefill_size,
         "capacities": list(capacities),
         "dataset": Path(dataset_path).name,
+        "client_dispatch_gap_ms": dispatch_gap["median_ms"],
     }
     artifact = fit_calibrated_latency_model(clean_steps, model_output, metadata=env_metadata)
     summary: dict[str, Any] = {
         "environment": env_metadata,
+        "collector_stats_by_capacity": pass_stats,
+        "client_dispatch_gap": dispatch_gap,
         "total_raw_steps": len(all_steps),
         "cold_start_jit_steps_excluded": outliers_excluded,
         "outlier_rule": f"actual_ms > {max_outlier_ratio} * initial_ridge_pred_ms",

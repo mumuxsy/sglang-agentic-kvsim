@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import os
 import pickle
 import subprocess
@@ -14,19 +15,23 @@ from sglang_agentic_kvsim.trace.schema import AgenticTraceDataset
 from .config import SimulationConfig
 
 
-def _run_worker_cli(input_path: Path, output_path: Path) -> None:
-    with input_path.open("rb") as stream:
-        dataset, config = pickle.load(stream)
-    from .hisim_hooks import run_hisim
-
-    result = run_hisim(dataset, config)
-    with output_path.open("wb") as stream:
-        pickle.dump(result, stream, protocol=pickle.HIGHEST_PROTOCOL)
+def _ensure_hisim_runtime() -> None:
+    missing = [
+        pkg for pkg in ("sglang", "sglang_simulator") if importlib.util.find_spec(pkg) is None
+    ]
+    if missing:
+        names = ", ".join(missing)
+        raise RuntimeError(
+            f"HiSim CPU simulation requires optional runtime packages ({names}). "
+            "Run `kvsim doctor` for installation instructions, or run `kvsim demo --no-hisim` "
+            "for zero-dependency miss-ratio analysis."
+        )
 
 
 def run_closed_loop_simulation(
     dataset: AgenticTraceDataset, config: SimulationConfig, *, output_dir: Path | None = None
 ) -> tuple[list[RequestExecutionRecord], RunSummary]:
+    _ensure_hisim_runtime()
     start = time.perf_counter()
     env = os.environ.copy()
     env.update(
@@ -46,7 +51,7 @@ def run_closed_loop_simulation(
             [
                 sys.executable,
                 "-m",
-                "sglang_agentic_kvsim.simulator.runner",
+                "sglang_agentic_kvsim.simulator._worker",
                 str(input_path),
                 str(output_path),
             ],
@@ -65,6 +70,11 @@ def run_closed_loop_simulation(
 
     prompts = sum(r.prompt_tokens for r in records)
     cached = sum(r.cached_tokens for r in records)
+    cached_dev = sum(
+        r.cached_tokens_device if r.cached_tokens_device is not None else r.cached_tokens
+        for r in records
+    )
+    cached_host = sum(r.cached_tokens_host or 0 for r in records)
     summary = RunSummary(
         runner_kind="hisim",
         dataset_name=dataset.metadata.dataset_name,
@@ -77,8 +87,12 @@ def run_closed_loop_simulation(
         num_failed=0,
         total_prompt_tokens=prompts,
         total_cached_tokens=cached,
+        total_cached_tokens_device=cached_dev,
+        total_cached_tokens_host=cached_host,
         total_completion_tokens=sum(r.completion_tokens for r in records),
         token_weighted_hit_rate=cached / prompts if prompts > 0 else 0.0,
+        device_token_weighted_hit_rate=cached_dev / prompts if prompts > 0 else 0.0,
+        host_token_weighted_hit_rate=cached_host / prompts if prompts > 0 else 0.0,
         duration_s=max(r.finish_time_s for r in records) - records[0].submit_time_s,
         wall_time_s=time.perf_counter() - start,
         predictor_fallback_rate=metrics["fallback_rate"],
@@ -94,7 +108,3 @@ def run_closed_loop_simulation(
             summary.model_dump_json(indent=2), encoding="utf-8"
         )
     return records, summary
-
-
-if __name__ == "__main__":
-    _run_worker_cli(Path(sys.argv[1]), Path(sys.argv[2]))

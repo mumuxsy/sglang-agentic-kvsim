@@ -70,6 +70,10 @@ def save_dataset(dataset: AgenticTraceDataset, path: Path) -> None:
 def resolve_dataset_path(source: str | Path) -> Path:
     if isinstance(source, Path):
         return source
+    if source.startswith("sample:"):
+        from sglang_agentic_kvsim.presets import resolve_sample_path
+
+        return Path(resolve_sample_path(source))
     if not source.startswith("ms://"):
         return Path(source)
     remainder = source[5:]
@@ -129,8 +133,11 @@ def _export_turn(
     messages = turn.messages
     if not messages and synthesize_text_messages:
         messages = [{"role": "user", "content": f"Continue task {turn.turn_id}."}]
-    if not messages or any(not msg.get("role") or "content" not in msg for msg in messages):
-        raise ValueError(f"Turn {turn.turn_id} requires messages with role and content")
+    if not messages or any(
+        not msg.get("role") or ("content" not in msg and "tool_calls" not in msg)
+        for msg in messages
+    ):
+        raise ValueError(f"Turn {turn.turn_id} requires messages with role and content or tool_calls")
     return {
         "messages": messages,
         "prompt_tokens": turn.input_len,

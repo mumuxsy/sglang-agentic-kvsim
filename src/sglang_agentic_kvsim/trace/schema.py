@@ -34,7 +34,7 @@ class AgenticTurn(BaseModel):
     ttft_s: float | None = Field(default=None, ge=0.0)
     hash_ids: list[int] = Field(default_factory=list)
     input_token_ids: list[int] | None = None
-    messages: list[dict[str, str]] | None = None
+    messages: list[dict[str, Any]] | None = None
     recorded_assistant_text: str | None = None
     recorded_output_token_ids: list[int] | None = None
     priority: int | None = None

@@ -1,6 +1,6 @@
 # Five-Level LRU Mechanism Ablation (Mattson MRC / SHARDS / Ordered Serial / Closed-Loop HiSim)
 
-Same-policy (`lru`, `page_size=16`) controlled decomposition isolating (1) serial arrival-order exact Mattson reuse-distance MRC, (2) SHARDS (FAST '15, spatial sampling rate `0.10`) sampling error on the identical access stream, (3) post-hoc real server submit-order serial LRU (isolating concurrent pinned-prefix and batch-eviction semantics), (4) closed-loop HiSim with uncalibrated linear timing, and (5) closed-loop HiSim with calibrated `Ridge-5 + GBR-50 + overhead` timing.
+Same-policy (`lru`, `page_size=16`) controlled decomposition isolating (1) serial arrival-order exact Mattson reuse-distance MRC, (2) SHARDS (FAST '15, spatial sampling rate `0.10`) sampling error on the identical access stream, (3) post-hoc real server submit-order serial LRU (isolating concurrent pinned-prefix, batch eviction, and production prefix boundary semantics), (4) closed-loop HiSim with uncalibrated linear timing, and (5) closed-loop HiSim with calibrated `Ridge-5 + GBR-50 + overhead` timing.
 
 ## Split: `weka_eval_matrix` (5 capacities, `lru`)
 
@@ -8,7 +8,7 @@ Same-policy (`lru`, `page_size=16`) controlled decomposition isolating (1) seria
 | --- | ---: | ---: | --- |
 | L1: Exact Mattson MRC (arrival order) | 29.1370 | 50.9662 | Pure serial reuse-distance without concurrency or turn interleaving |
 | L2: SHARDS Spatial Sampling (`R=0.10`) | 28.9876 | 50.8614 | Adds spatial hash sampling (vs L1 gap MAE 0.1494 pp) |
-| L3: Exact Serial LRU (real server submit order, post-hoc) | 4.6112 | 7.8506 | Removes ordering drift; residual error is purely concurrent KV pinning & batch eviction timing |
+| L3: Exact Serial LRU (real server submit order, post-hoc) | 4.6112 | 7.8506 | Removes ordering drift; residual error reflects concurrent KV pinning, batch eviction, and production prefix retention rules |
 | L4: Closed-Loop HiSim (`linear`, uncalibrated) | 2.3648 | 5.0880 | Adds real RadixCache concurrency, pinning & eviction; residual is step-latency timing error |
 | L5: Closed-Loop HiSim (`calibrated_ml`) | **0.3563** | **0.9884** | Full calibrated discrete-event closed-loop simulator |
 
@@ -26,7 +26,7 @@ Same-policy (`lru`, `page_size=16`) controlled decomposition isolating (1) seria
 | --- | ---: | ---: | --- |
 | L1: Exact Mattson MRC (arrival order) | 30.4056 | 41.6055 | Pure serial reuse-distance without concurrency or turn interleaving |
 | L2: SHARDS Spatial Sampling (`R=0.10`) | 30.0029 | 41.0628 | Adds spatial hash sampling (vs L1 gap MAE 0.4027 pp) |
-| L3: Exact Serial LRU (real server submit order, post-hoc) | 6.0734 | 12.2049 | Removes ordering drift; residual error is purely concurrent KV pinning & batch eviction timing |
+| L3: Exact Serial LRU (real server submit order, post-hoc) | 6.0734 | 12.2049 | Removes ordering drift; residual error reflects concurrent KV pinning, batch eviction, and production prefix retention rules |
 | L4: Closed-Loop HiSim (`linear`, uncalibrated) | 1.8791 | 3.9956 | Adds real RadixCache concurrency, pinning & eviction; residual is step-latency timing error |
 | L5: Closed-Loop HiSim (`calibrated_ml`) | **0.3875** | **0.6974** | Full calibrated discrete-event closed-loop simulator |
 

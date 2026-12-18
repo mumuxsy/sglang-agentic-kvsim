@@ -4,7 +4,6 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Sequence
-from itertools import pairwise
 from pathlib import Path
 from statistics import fmean, median
 
@@ -63,23 +62,60 @@ def _eval_tree(tree: dict, features: Sequence[float]) -> float:
     return float(val[node])
 
 
+def _step_mode(row: dict) -> str:
+    count = row.get("prefill_count")
+    if count is None:
+        count = int(row["forward_mode"] in (1, 3))
+    return "extend" if count else "decode"
+
+
+def _step_rids(row: dict) -> set[str]:
+    return {str(r.get("rid")) for r in row.get("request_infos", ()) if r.get("rid") is not None}
+
+
 def _extract_scheduler_overhead_ms(step_records: Sequence[dict]) -> dict[str, float]:
     gaps: dict[str, list[float]] = {"extend": [], "decode": []}
-    for prev, curr in pairwise(step_records):
-        if "end_timestamp" not in prev or "start_timestamp" not in curr:
+    for idx in range(1, len(step_records)):
+        prev = step_records[idx - 1]
+        curr = step_records[idx]
+        if "start_timestamp" not in prev or "start_timestamp" not in curr:
             continue
-        gap_ms = (float(curr["start_timestamp"]) - float(prev["end_timestamp"])) * 1000.0
-        if not 0.0 <= gap_ms < 25.0:
-            continue
-        prev_rids = {r.get("rid") for r in prev.get("request_infos", ()) if r.get("rid") is not None}
-        curr_rids = {r.get("rid") for r in curr.get("request_infos", ()) if r.get("rid") is not None}
+        prev_rids = _step_rids(prev)
+        curr_rids = _step_rids(curr)
         if prev_rids and curr_rids and not (prev_rids & curr_rids):
             continue
-        count = prev.get("prefill_count")
-        if count is None:
-            count = int(prev["forward_mode"] in (1, 3))
-        mode = "extend" if count else "decode"
-        gaps[mode].append(gap_ms)
+        if prev.get("collector_mode") == "cuda_event":
+            if prev.get("enable_overlap"):
+                if idx < 2:
+                    continue
+                prev2 = step_records[idx - 2]
+                if (
+                    prev2.get("collector_mode") != "cuda_event"
+                    or "start_timestamp" not in prev2
+                ):
+                    continue
+                prev2_rids = _step_rids(prev2)
+                if prev2_rids and prev_rids and not (prev2_rids & prev_rids):
+                    continue
+                if (float(prev["start_timestamp"]) - float(prev2["start_timestamp"])) > 0.5:
+                    continue
+                wall_ms = (float(curr["start_timestamp"]) - float(prev["start_timestamp"])) * 1000.0
+                gpu_ms = float(prev2.get("gpu_forward_ms", float(prev2["iter_latency"]) * 1000.0))
+                gap_ms = wall_ms - gpu_ms
+                if -5.0 <= gap_ms < 25.0:
+                    gaps[_step_mode(prev2)].append(max(0.0, gap_ms))
+            else:
+                wall_ms = (float(curr["start_timestamp"]) - float(prev["start_timestamp"])) * 1000.0
+                gpu_ms = float(prev.get("gpu_forward_ms", float(prev["iter_latency"]) * 1000.0))
+                gap_ms = wall_ms - gpu_ms
+                if -5.0 <= gap_ms < 25.0:
+                    gaps[_step_mode(prev)].append(max(0.0, gap_ms))
+            continue
+        if "end_timestamp" not in prev:
+            continue
+        gap_ms = (float(curr["start_timestamp"]) - float(prev["end_timestamp"])) * 1000.0
+        if 0.0 <= gap_ms < 25.0:
+            gaps[_step_mode(prev)].append(gap_ms)
     return {mode: float(median(vals)) if vals else 0.0 for mode, vals in gaps.items()}
 
 
@@ -330,7 +366,7 @@ class CalibratedBatchLatencyModel:
                 ms += segment.overhead_ms
         if not math.isfinite(ms) or ms <= 0:
             raise ValueError(f"Non-positive or invalid latency for {x}: {ms} ms")
-        return ms
+        return ms * cfg.timing_scale
 
 
 def hisim_predictor_factory(latency: CalibratedBatchLatencyModel):

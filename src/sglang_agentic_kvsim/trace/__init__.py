@@ -17,6 +17,10 @@ from sglang_agentic_kvsim.trace.schema import (
     SessionRole,
     TraceMetadata,
 )
+from sglang_agentic_kvsim.trace.text_converter import (
+    TextTraceConversionOptions,
+    convert_text_traces_to_dataset,
+)
 from sglang_agentic_kvsim.trace.token_codec import (
     DeterministicBlockTokenCodec,
     longest_common_prefix_len,
@@ -37,11 +41,13 @@ __all__ = [
     "HashScope",
     "OutputReconciliationMode",
     "SessionRole",
+    "TextTraceConversionOptions",
     "TraceMetadata",
     "WekaConversionOptions",
     "build_exact_output_dataset",
     "build_synthetic_reconciliation_dataset",
     "compute_dataset_statistics",
+    "convert_text_traces_to_dataset",
     "convert_weka_jsonl",
     "convert_weka_record_to_sessions",
     "export_sglang_agentic_trace_json",

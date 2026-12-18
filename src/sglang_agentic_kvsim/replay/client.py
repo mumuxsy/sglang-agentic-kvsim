@@ -57,18 +57,43 @@ class ReplayConfig:
                 raise ValueError(f"{name} must be positive")
 
 
-def summarize_requests(records: Sequence[RequestExecutionRecord]) -> dict[str, int | float]:
+def summarize_requests(records: Sequence[RequestExecutionRecord]) -> dict[str, int | float | None]:
     succeeded = [record for record in records if record.success]
     prompt = sum(record.prompt_tokens for record in succeeded)
     cached = sum(record.cached_tokens for record in succeeded)
+    has_split = any(
+        record.cached_tokens_device is not None or record.cached_tokens_host is not None
+        for record in succeeded
+    )
+    cached_dev = (
+        sum(
+            record.cached_tokens_device
+            if record.cached_tokens_device is not None
+            else record.cached_tokens
+            for record in succeeded
+        )
+        if has_split
+        else None
+    )
+    cached_host = (
+        sum(record.cached_tokens_host or 0 for record in succeeded) if has_split else None
+    )
     return {
         "num_requests": len(records),
         "num_succeeded": len(succeeded),
         "num_failed": len(records) - len(succeeded),
         "total_prompt_tokens": prompt,
         "total_cached_tokens": cached,
+        "total_cached_tokens_device": cached_dev,
+        "total_cached_tokens_host": cached_host,
         "total_completion_tokens": sum(record.completion_tokens for record in succeeded),
         "token_weighted_hit_rate": cached / prompt if prompt else 0.0,
+        "device_token_weighted_hit_rate": (
+            cached_dev / prompt if cached_dev is not None and prompt else (0.0 if cached_dev is not None else None)
+        ),
+        "host_token_weighted_hit_rate": (
+            cached_host / prompt if cached_host is not None and prompt else (0.0 if cached_host is not None else None)
+        ),
     }
 
 
@@ -340,7 +365,16 @@ class ClosedLoopReplayer:
                 data = await response.json()
             if codec is not None:
                 usage = data["meta_info"]
-                cached = usage.get("cached_tokens", 0)
+                cached = int(usage.get("cached_tokens", 0))
+                details = usage.get("cached_tokens_details") or {}
+                if details:
+                    cached_dev = int(details.get("device", 0))
+                    cached_host = int(details.get("host", 0))
+                    cached_storage = int(details.get("storage", 0))
+                else:
+                    cached_dev = cached
+                    cached_host = 0
+                    cached_storage = 0
                 output_ids = data.get("output_ids", usage.get("output_ids"))
                 output_hash = token_ids_sha256(output_ids) if output_ids is not None else None
                 recorded_ids = (
@@ -350,14 +384,20 @@ class ClosedLoopReplayer:
                 )
             else:
                 usage = data["usage"]
-                cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+                cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0))
+                cached_dev = cached
+                cached_host = 0
+                cached_storage = 0
                 assistant = data["choices"][0]["message"]["content"]
                 output_hash = _text_hash(assistant)
                 recorded_ids = None
             result = {
                 "prompt_tokens": int(usage["prompt_tokens"]),
                 "completion_tokens": int(usage["completion_tokens"]),
-                "cached_tokens": int(cached),
+                "cached_tokens": cached,
+                "cached_tokens_device": cached_dev,
+                "cached_tokens_host": cached_host,
+                "cached_tokens_storage": cached_storage,
                 "output_sha256": output_hash,
                 "output_token_ids": recorded_ids,
             }

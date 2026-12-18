@@ -54,10 +54,16 @@ def build_fig1_matrix_and_heatmap(matrix_report: dict[str, Any]) -> str:
 
     els: list[str] = [
         '<rect x="0" y="0" width="1240" height="470" fill="#FFFFFF"/>',
-        (f'<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
-        f'Primary 4x5 RTX 4090 Calibration Matrix (MAE = {mat["mae_pp"]:.4f} pp, MaxAE = {mat["max_abs_error_pp"]:.4f} pp)</text>'),
-        ('<text x="36" y="54" font-size="12" fill="#475569">'
-        'Solid lines = Live SGLang 1.0.0 Server (Qwen3-0.6B)   |   Dashed lines with hollow markers = Pure-CPU Closed-Loop HiSim</text>'),
+        (
+            f'<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            f'Primary 4x5 RTX 4090 Calibration Matrix (MAE = {mat["mae_pp"]:.4f} pp, '
+            f'MaxAE = {mat["max_abs_error_pp"]:.4f} pp)</text>'
+        ),
+        (
+            '<text x="36" y="54" font-size="12" fill="#475569">'
+            'Solid = Live SGLang 1.0.0 Server (Qwen3-0.6B)   |   '
+            'Dashed with hollow markers = Pure-CPU Closed-Loop HiSim</text>'
+        ),
     ]
 
     px0, py0, pw, ph = 86, 86, 515, 290
@@ -70,20 +76,33 @@ def build_fig1_matrix_and_heatmap(matrix_report: dict[str, Any]) -> str:
     def sy(pct: float) -> float:
         return py0 + ph - (pct - y_min) / (y_max - y_min) * ph
 
-    els.append(f'<rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>')
+    els.append(
+        f'<rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>'
+    )
     for yv in (30, 40, 50, 60, 70):
         yy = sy(yv)
-        els.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>')
-        els.append(f'<text x="{px0-10}" y="{yy+4:.1f}" font-size="11" fill="#475569" text-anchor="end">{yv}%</text>')
+        els.append(
+            f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="#E2E8F0" stroke-width="1"/>'
+        )
+        els.append(
+            f'<text x="{px0-10}" y="{yy+4:.1f}" font-size="11" fill="#475569" text-anchor="end">{yv}%</text>'
+        )
     for cap in caps:
         xx = sx(cap)
-        els.append(f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py0+ph}" stroke="#E2E8F0" stroke-width="1"/>')
-        els.append(f'<text x="{xx:.1f}" y="{py0+ph+18}" font-size="11" fill="#475569" text-anchor="middle">{cap//1024}K</text>')
+        els.append(
+            f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py0+ph}" stroke="#E2E8F0" stroke-width="1"/>'
+        )
+        els.append(
+            f'<text x="{xx:.1f}" y="{py0+ph+18}" font-size="11" fill="#475569" text-anchor="middle">{cap//1024}K</text>'
+        )
 
-    els.append(f'<text x="{px0+pw/2:.1f}" y="{py0+ph+42}" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">KV Cache Capacity (tokens, page_size=16)</text>')
     els.append(
-        f'<text x="28" y="{py0+ph/2:.1f}" font-size="12" font-weight="600" fill="#334155" text-anchor="middle" '
-        f'transform="rotate(-90 28 {py0+ph/2:.1f})">Token-Weighted Cache Hit Rate (%)</text>'
+        f'<text x="{px0+pw/2:.1f}" y="{py0+ph+42}" font-size="12" font-weight="600" fill="#334155" '
+        'text-anchor="middle">KV Cache Capacity (tokens, page_size=16)</text>'
+    )
+    els.append(
+        f'<text x="28" y="{py0+ph/2:.1f}" font-size="12" font-weight="600" fill="#334155" '
+        f'text-anchor="middle" transform="rotate(-90 28 {py0+ph/2:.1f})">Token-Weighted Cache Hit Rate (%)</text>'
     )
 
     for pol in POLICY_ORDER:
@@ -93,40 +112,67 @@ def build_fig1_matrix_and_heatmap(matrix_report: dict[str, Any]) -> str:
         srv_str = " ".join(f"{x:.1f},{y:.1f}" for x, y in srv_pts)
         sim_str = " ".join(f"{x:.1f},{y:.1f}" for x, y in sim_pts)
         els.append(f'<polyline fill="none" stroke="{col}" stroke-width="2.4" points="{srv_str}"/>')
-        els.append(f'<polyline fill="none" stroke="{col}" stroke-width="2.0" stroke-dasharray="6,4" points="{sim_str}"/>')
+        els.append(
+            f'<polyline fill="none" stroke="{col}" stroke-width="2.0" stroke-dasharray="6,4" points="{sim_str}"/>'
+        )
         for x, y in srv_pts:
             els.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="{col}"/>')
         for x, y in sim_pts:
-            els.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#FFFFFF" stroke="{col}" stroke-width="2"/>')
+            els.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#FFFFFF" stroke="{col}" stroke-width="2"/>'
+            )
 
-    lx = px0 + 14
-    ly = py0 + ph + 62
+    lx, ly = px0 + 14, py0 + ph + 62
     for idx, pol in enumerate(POLICY_ORDER):
         ox = lx + idx * 124
         col = POLICY_COLORS[pol]
         mae_p = mat["per_policy_mae_pp"][pol]
         els.append(f'<line x1="{ox}" y1="{ly}" x2="{ox+22}" y2="{ly}" stroke="{col}" stroke-width="2.6"/>')
         els.append(f'<circle cx="{ox+11}" cy="{ly}" r="3.4" fill="{col}"/>')
-        els.append(f'<text x="{ox+28}" y="{ly+4}" font-size="11" font-weight="600" fill="#1E293B">{POLICY_LABELS[pol]} ({mae_p:.2f}pp)</text>')
+        els.append(
+            f'<text x="{ox+28}" y="{ly+4}" font-size="11" font-weight="600" fill="#1E293B">'
+            f'{POLICY_LABELS[pol]} ({mae_p:.2f}pp)</text>'
+        )
 
     hx0, hy0 = 700, 86
     cw, ch = 96, 68
-    els.append(f'<text x="{hx0}" y="76" font-size="13" font-weight="700" fill="#0F172A">Signed Error Heatmap (Sim - Server, pp)</text>')
+    els.append(
+        f'<text x="{hx0}" y="76" font-size="13" font-weight="700" fill="#0F172A">'
+        'Signed Error Heatmap (Sim - Server, pp)</text>'
+    )
     for ci, cap in enumerate(caps):
         cx = hx0 + ci * cw + cw / 2
-        els.append(f'<text x="{cx:.1f}" y="{hy0 + len(POLICY_ORDER)*ch + 20}" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">{cap:,}</text>')
+        els.append(
+            f'<text x="{cx:.1f}" y="{hy0 + len(POLICY_ORDER)*ch + 20}" font-size="11" '
+            f'font-weight="600" fill="#334155" text-anchor="middle">{cap:,}</text>'
+        )
     for ri, pol in enumerate(POLICY_ORDER):
         ry = hy0 + ri * ch
-        els.append(f'<text x="{hx0-12}" y="{ry+ch/2+4:.1f}" font-size="12" font-weight="700" fill="#1E293B" text-anchor="end">{POLICY_LABELS[pol]}</text>')
+        els.append(
+            f'<text x="{hx0-12}" y="{ry+ch/2+4:.1f}" font-size="12" font-weight="700" '
+            f'fill="#1E293B" text-anchor="end">{POLICY_LABELS[pol]}</text>'
+        )
         for ci, cap in enumerate(caps):
             cx = hx0 + ci * cw
             val = float(lookup[(pol, cap)]["signed_error_pp"])
             bg, fg = _heat_color(val)
-            els.append(f'<rect x="{cx}" y="{ry}" width="{cw-3}" height="{ch-3}" rx="6" fill="{bg}" stroke="#E2E8F0" stroke-width="1"/>')
-            els.append(f'<text x="{cx+(cw-3)/2:.1f}" y="{ry+ch/2+4:.1f}" font-size="12" font-weight="700" fill="{fg}" text-anchor="middle">{val:+.3f} pp</text>')
+            els.append(
+                f'<rect x="{cx}" y="{ry}" width="{cw-3}" height="{ch-3}" rx="6" '
+                f'fill="{bg}" stroke="#E2E8F0" stroke-width="1"/>'
+            )
+            els.append(
+                f'<text x="{cx+(cw-3)/2:.1f}" y="{ry+ch/2+4:.1f}" font-size="12" '
+                f'font-weight="700" fill="{fg}" text-anchor="middle">{val:+.3f} pp</text>'
+            )
 
-    els.append(f'<text x="{hx0 + len(caps)*cw/2:.1f}" y="{hy0 + len(POLICY_ORDER)*ch + 44}" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">KV Cache Capacity (tokens)</text>')
-    els.append(f'<text x="{hx0}" y="{hy0 + len(POLICY_ORDER)*ch + 66}" font-size="11" fill="#64748B">Blue = Simulator over-predicts hit rate   |   Red = Simulator under-predicts hit rate</text>')
+    els.append(
+        f'<text x="{hx0 + len(caps)*cw/2:.1f}" y="{hy0 + len(POLICY_ORDER)*ch + 44}" font-size="12" '
+        'font-weight="600" fill="#334155" text-anchor="middle">KV Cache Capacity (tokens)</text>'
+    )
+    els.append(
+        f'<text x="{hx0}" y="{hy0 + len(POLICY_ORDER)*ch + 66}" font-size="11" fill="#64748B">'
+        'Blue = Simulator over-predicts   |   Red = Simulator under-predicts</text>'
+    )
     return _svg_wrap(w, h, els)
 
 
@@ -138,42 +184,46 @@ def build_fig2_ablation_ladder(
     w, h = 1240, 495
     els: list[str] = [
         f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
-        ('<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
-        'Controlled Mechanism Ablation: Why Classical MRC Fails and Closed-Loop Calibrated HiSim Succeeds</text>'),
-        ('<text x="36" y="54" font-size="12" fill="#475569">'
-        'Left: Five-level controlled LRU decomposition (same weka_eval_matrix stream)   |   Right: Full 4-policy x 5-capacity (20-cell) ablation ladder</text>'),
+        (
+            '<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            'Controlled Mechanism Ablation: Why Classical MRC Fails and Closed-Loop HiSim Succeeds</text>'
+        ),
+        (
+            '<text x="36" y="54" font-size="12" fill="#475569">'
+            'Left: Five-level LRU error decomposition (weka_eval_matrix)   |   '
+            'Right: Full 4-policy x 5-capacity (20-cell) ablation ladder zoomed to 0-3 pp</text>'
+        ),
     ]
 
     split0 = mrc_report["splits"][0]["summary"]
     left_rows = [
-        ("L1: Exact Mattson MRC (arrival)", split0["level1_exact_mattson_arrival"]["mae_pp"], "#94A3B8", ""),
+        ("L1: Exact Mattson MRC", "arrival order, no concurrency", split0["level1_exact_mattson_arrival"]["mae_pp"], "#94A3B8"),
         (
             "L2: SHARDS Sampling (R=0.10)",
+            f"vs L1 sampling gap: {split0['level2_shards_sampling_gap']['mae_pp']:.2f} pp",
             split0["level2_shards_arrival"]["mae_pp"],
             "#64748B",
-            f"vs L1: {split0['level2_shards_sampling_gap']['mae_pp']:.2f} pp",
         ),
-        ("L3: Oracle-Order Serial LRU", split0["level3_real_order_serial_lru"]["mae_pp"], "#F59E0B", "concurrent pinning gap"),
-        ("L4: HiSim Linear (uncalibrated)", split0["level4_closed_loop_hisim_linear"]["mae_pp"], "#EA580C", "FAILS 2.0 pp gate"),
-        ("L5: HiSim Calibrated ML", split0["level5_closed_loop_hisim_calibrated"]["mae_pp"], "#0D9488", "PASS + EXCELLENCE"),
+        ("L3: Oracle-Order Serial LRU", "exact order, still misses lock_ref", split0["level3_real_order_serial_lru"]["mae_pp"], "#F59E0B"),
+        ("L4: HiSim Linear", "uncalibrated step time (FAILS gate)", split0["level4_closed_loop_hisim_linear"]["mae_pp"], "#EA580C"),
+        ("L5: HiSim Calibrated ML", "PASS + 1.0 pp Excellence", split0["level5_closed_loop_hisim_calibrated"]["mae_pp"], "#0D9488"),
     ]
 
-    lx0, ly0, lbar_w, row_h = 250, 96, 315, 58
+    lx0, ly0, lbar_w, row_h = 265, 96, 305, 64
     max_v = 32.0
     els.append('<text x="36" y="84" font-size="13" font-weight="700" fill="#0F172A">A. Five-Level LRU Error Decomposition (MAE, pp)</text>')
-    for idx, (label, val, col, note) in enumerate(left_rows):
+    for tick in (0, 10, 20, 30):
+        tx = lx0 + (tick / max_v) * lbar_w
+        els.append(f'<line x1="{tx:.1f}" y1="{ly0-4}" x2="{tx:.1f}" y2="{ly0+len(left_rows)*row_h-16}" stroke="#E2E8F0" stroke-width="1"/>')
+        els.append(f'<text x="{tx:.1f}" y="{ly0+len(left_rows)*row_h+2}" font-size="10.5" fill="#64748B" text-anchor="middle">{tick} pp</text>')
+    for idx, (label, sub, val, col) in enumerate(left_rows):
         yy = ly0 + idx * row_h
-        bw = max(4.0, (val / max_v) * lbar_w)
-        els.append(f'<text x="{lx0-12}" y="{yy+20}" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">{_esc(label)}</text>')
-        els.append(f'<rect x="{lx0}" y="{yy+5}" width="{lbar_w}" height="24" rx="4" fill="#F1F5F9"/>')
-        els.append(f'<rect x="{lx0}" y="{yy+5}" width="{bw:.1f}" height="24" rx="4" fill="{col}"/>')
-        els.append(f'<text x="{lx0+bw+8:.1f}" y="{yy+21}" font-size="11.5" font-weight="700" fill="#0F172A">{val:.2f} pp</text>')
-        if note:
-            els.append(f'<text x="{lx0}" y="{yy+42}" font-size="10.5" fill="#64748B">{_esc(note)}</text>')
-
-    for thresh, tlabel, tcol in [(2.0, "Gate 2.0", "#DC2626"), (1.0, "Exc 1.0", "#059669")]:
-        tx = lx0 + (thresh / max_v) * lbar_w
-        els.append(f'<line x1="{tx:.1f}" y1="{ly0-4}" x2="{tx:.1f}" y2="{ly0+len(left_rows)*row_h-16}" stroke="{tcol}" stroke-width="1.3" stroke-dasharray="4,3"/>')
+        bw = max(5.0, (val / max_v) * lbar_w)
+        els.append(f'<text x="{lx0-12}" y="{yy+16}" font-size="11.5" font-weight="700" fill="#1E293B" text-anchor="end">{_esc(label)}</text>')
+        els.append(f'<text x="{lx0-12}" y="{yy+31}" font-size="10" fill="#64748B" text-anchor="end">{_esc(sub)}</text>')
+        els.append(f'<rect x="{lx0}" y="{yy+6}" width="{lbar_w}" height="24" rx="4" fill="#F1F5F9" fill-opacity="0.7"/>')
+        els.append(f'<rect x="{lx0}" y="{yy+6}" width="{bw:.1f}" height="24" rx="4" fill="{col}"/>')
+        els.append(f'<text x="{lx0+bw+8:.1f}" y="{yy+22}" font-size="11.5" font-weight="700" fill="#0F172A">{val:.2f} pp</text>')
 
     mat = matrix_report["matrix"]
     abs_map = {a["tier"]: a for a in matrix_report.get("ablations", ())}
@@ -182,71 +232,86 @@ def build_fig2_ablation_ladder(
     knn_m = knn_report["matrix"]
 
     right_rows = [
-        ("Tier 1: Serial Page-LRU", serial_ab["mae_pp"], serial_ab["max_abs_error_pp"], "#94A3B8", "FAIL"),
-        ("Tier 2: HiSim Linear", lin_ab["mae_pp"], lin_ab["max_abs_error_pp"], "#EA580C", "FAIL (MaxAE>5)"),
-        ("Tier 3: HiSim Replay-kNN (k=5)", knn_m["mae_pp"], knn_m["max_abs_error_pp"], "#0284C7", "PASS + EXC"),
-        ("Tier 4: HiSim Calibrated ML", mat["mae_pp"], mat["max_abs_error_pp"], "#0D9488", "PASS + STRETCH"),
+        ("Tier 1: Serial Page-LRU", f"MaxAE {serial_ab['max_abs_error_pp']:.2f} pp | FAIL", serial_ab["mae_pp"], "#94A3B8"),
+        ("Tier 2: HiSim Linear", f"MaxAE {lin_ab['max_abs_error_pp']:.2f} pp | FAIL (>5)", lin_ab["mae_pp"], "#EA580C"),
+        ("Tier 3: HiSim Replay-kNN", f"MaxAE {knn_m['max_abs_error_pp']:.2f} pp | PASS + EXC", knn_m["mae_pp"], "#0284C7"),
+        ("Tier 4: HiSim Calibrated ML", f"MaxAE {mat['max_abs_error_pp']:.2f} pp | PASS + EXC", mat["mae_pp"], "#0D9488"),
     ]
 
-    rx0, ry0, rbar_w, rrow_h = 850, 102, 275, 76
+    rx0, ry0, rbar_w, rrow_h = 875, 102, 270, 76
     rmax = 3.0
-    els.append('<text x="665" y="84" font-size="13" font-weight="700" fill="#0F172A">B. Full 20-Cell Matrix Ablation (MAE zoomed to 0-3 pp)</text>')
-    for idx, (label, mae_v, max_v_cell, col, status) in enumerate(right_rows):
-        yy = ry0 + idx * rrow_h
-        clipped = mae_v > rmax
-        bw = rbar_w if clipped else max(6.0, (mae_v / rmax) * rbar_w)
-        els.append(f'<text x="{rx0-12}" y="{yy+20}" font-size="11.5" font-weight="600" fill="#1E293B" text-anchor="end">{_esc(label)}</text>')
-        els.append(f'<rect x="{rx0}" y="{yy+5}" width="{rbar_w}" height="24" rx="4" fill="#F1F5F9"/>')
-        els.append(f'<rect x="{rx0}" y="{yy+5}" width="{bw:.1f}" height="24" rx="4" fill="{col}"/>')
-        if clipped:
-            els.append(f'<text x="{rx0+rbar_w-10}" y="{yy+21}" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="end">{mae_v:.2f} pp (off-scale)</text>')
-        else:
-            els.append(f'<text x="{rx0+bw+8:.1f}" y="{yy+21}" font-size="11.5" font-weight="700" fill="#0F172A">{mae_v:.4f} pp</text>')
-        els.append(f'<text x="{rx0}" y="{yy+44}" font-size="10.5" fill="#475569">MaxAE = {max_v_cell:.2f} pp   |   {status}</text>')
-
-    for thresh, tlabel, tcol, dy in [
-        (0.3, "0.3 pp", "#7C3AED", 14),
-        (1.0, "Exc 1.0 pp", "#059669", 14),
-        (2.0, "Gate 2.0 pp", "#DC2626", 14),
+    els.append('<text x="670" y="84" font-size="13" font-weight="700" fill="#0F172A">B. Full 20-Cell Matrix Ablation (Zoomed to 0-3 pp)</text>')
+    for thresh, tlabel, tcol in [
+        (0.3, "0.3 pp", "#7C3AED"),
+        (1.0, "Exc 1.0", "#059669"),
+        (2.0, "Gate 2.0", "#DC2626"),
     ]:
         tx = rx0 + (thresh / rmax) * rbar_w
         y_end = ry0 + len(right_rows) * rrow_h - 14
-        els.append(f'<line x1="{tx:.1f}" y1="{ry0-6}" x2="{tx:.1f}" y2="{y_end}" stroke="{tcol}" stroke-width="1.5" stroke-dasharray="5,3"/>')
-        els.append(f'<text x="{tx:.1f}" y="{y_end+dy}" font-size="10.5" font-weight="600" fill="{tcol}" text-anchor="middle">{tlabel}</text>')
-
-    els.append(f'<text x="{lx0}" y="{ly0+len(left_rows)*row_h+10}" font-size="10.5" fill="#64748B">Dashed vertical lines: Green = 1.0 pp Excellence, Red = 2.0 pp Gate</text>')
+        els.append(
+            f'<line x1="{tx:.1f}" y1="{ry0-6}" x2="{tx:.1f}" y2="{y_end}" stroke="{tcol}" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="5,3"/>'
+        )
+        els.append(
+            f'<text x="{tx:.1f}" y="{y_end+16}" font-size="10.5" font-weight="600" fill="{tcol}" text-anchor="middle">{tlabel}</text>'
+        )
+    for idx, (label, sub, mae_v, col) in enumerate(right_rows):
+        yy = ry0 + idx * rrow_h
+        clipped = mae_v > rmax
+        bw = rbar_w if clipped else max(6.0, (mae_v / rmax) * rbar_w)
+        els.append(f'<text x="{rx0-12}" y="{yy+16}" font-size="11.5" font-weight="700" fill="#1E293B" text-anchor="end">{_esc(label)}</text>')
+        els.append(f'<text x="{rx0-12}" y="{yy+31}" font-size="10" fill="#64748B" text-anchor="end">{_esc(sub)}</text>')
+        els.append(f'<rect x="{rx0}" y="{yy+6}" width="{rbar_w}" height="24" rx="4" fill="#F1F5F9" fill-opacity="0.7"/>')
+        els.append(f'<rect x="{rx0}" y="{yy+6}" width="{bw:.1f}" height="24" rx="4" fill="{col}"/>')
+        if clipped:
+            els.append(f'<path d="M{rx0+rbar_w-48},{yy+5} L{rx0+rbar_w-42},{yy+31} M{rx0+rbar_w-40},{yy+5} L{rx0+rbar_w-34},{yy+31}" stroke="#FFFFFF" stroke-width="2.5"/>')
+            els.append(f'<text x="{rx0+rbar_w-56}" y="{yy+22}" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="end">{mae_v:.2f} pp (off-scale)</text>')
+        else:
+            els.append(f'<text x="{rx0+bw+8:.1f}" y="{yy+22}" font-size="11.5" font-weight="700" fill="#0F172A">{mae_v:.3f} pp</text>')
 
     return _svg_wrap(w, h, els)
 
 
 def build_fig3_generalization_grid(suites: list[dict[str, Any]]) -> str:
-    row_h = 54
-    w = 1240
-    h = max(360, 140 + len(suites) * row_h)
+    row_h = 52
+    w = 1260
+    h = max(420, 142 + len(suites) * row_h)
     els: list[str] = [
         f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
-        ('<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
-        'Multi-Regime, Multi-Model &amp; Cross-Configuration Generalization Summary (Live RTX 4090 Ground Truth)</text>'),
-        ('<text x="36" y="54" font-size="12" fill="#475569">'
-        'Bars show Mean Absolute Error (MAE, pp) and markers show worst single-cell error (MaxAE, pp); dashed lines mark Official Excellence (1.0 pp) and Gate (2.0 / 5.0 pp)</text>'),
+        (
+            '<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            'Cross-Corpus, Multi-Model, L1+L2 HiCache &amp; Config Generalization (Live RTX 4090)</text>'
+        ),
+        (
+            '<text x="36" y="54" font-size="12" fill="#475569">'
+            'Bars = Mean Absolute Error (MAE, pp)   |   Diamonds = Worst single-cell error (MaxAE, pp)   |   '
+            'Dashed lines = 0.3 pp Stretch, 1.0 pp Excellence, and 2.0 / 5.0 pp Gates</text>'
+        ),
     ]
 
-    x0, y0, bar_w = 390, 92, 575
-    max_scale = 6.2
+    x0, y0, bar_w = 405, 92, 550
+    max_scale = 8.0
 
     def sx(v: float) -> float:
         return x0 + min(v, max_scale) / max_scale * bar_w
 
-    for tick in (0.0, 0.3, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0):
+    for tick in (0.0, 0.3, 1.0, 2.0, 4.0, 5.0, 6.0, 8.0):
         tx = sx(tick)
         col = "#DC2626" if tick in (2.0, 5.0) else "#059669" if tick == 1.0 else "#7C3AED" if tick == 0.3 else "#E2E8F0"
         dash = ' stroke-dasharray="5,3"' if tick in (0.3, 1.0, 2.0, 5.0) else ""
         sw = "1.6" if tick in (1.0, 2.0, 5.0) else "1.1"
-        els.append(f'<line x1="{tx:.1f}" y1="{y0-8}" x2="{tx:.1f}" y2="{y0+len(suites)*row_h-10}" stroke="{col}" stroke-width="{sw}"{dash}/>')
+        els.append(
+            f'<line x1="{tx:.1f}" y1="{y0-8}" x2="{tx:.1f}" y2="{y0+len(suites)*row_h-10}" '
+            f'stroke="{col}" stroke-width="{sw}"{dash}/>'
+        )
         if tick == 0.3:
-            els.append(f'<text x="{tx:.1f}" y="{y0-13}" font-size="10.5" font-weight="600" fill="{col}" text-anchor="middle">0.3 pp</text>')
+            els.append(
+                f'<text x="{tx:.1f}" y="{y0-13}" font-size="10.5" font-weight="600" fill="{col}" text-anchor="middle">0.3 pp</text>'
+            )
         else:
-            els.append(f'<text x="{tx:.1f}" y="{y0+len(suites)*row_h+12}" font-size="11" font-weight="600" fill="{col if tick in (1.0, 2.0, 5.0) else "#64748B"}" text-anchor="middle">{tick:.1f} pp</text>')
+            els.append(
+                f'<text x="{tx:.1f}" y="{y0+len(suites)*row_h+12}" font-size="11" font-weight="600" '
+                f'fill="{col if tick in (1.0, 2.0, 5.0) else "#64748B"}" text-anchor="middle">{tick:.1f} pp</text>'
+            )
 
     for idx, s in enumerate(suites):
         yy = y0 + idx * row_h
@@ -254,13 +319,13 @@ def build_fig3_generalization_grid(suites: list[dict[str, Any]]) -> str:
         max_ae = float(s["max_ae_pp"])
         col = "#0D9488" if mae <= 1.0 and max_ae <= 5.0 else "#0284C7" if mae <= 2.0 and max_ae <= 5.0 else "#D97706"
         els.append(f'<text x="{x0-14}" y="{yy+16}" font-size="12" font-weight="700" fill="#0F172A" text-anchor="end">{_esc(s["label"])}</text>')
-        els.append(f'<text x="{x0-14}" y="{yy+32}" font-size="10.5" fill="#64748B" text-anchor="end">{_esc(s["sub"])}</text>')
-        els.append(f'<rect x="{x0}" y="{yy+6}" width="{bar_w}" height="22" rx="4" fill="#F8FAFC"/>')
+        els.append(f'<text x="{x0-14}" y="{yy+31}" font-size="10.5" fill="#64748B" text-anchor="end">{_esc(s["sub"])}</text>')
+        els.append(f'<rect x="{x0}" y="{yy+6}" width="{bar_w}" height="21" rx="4" fill="#F8FAFC"/>')
         bw = max(4.0, sx(mae) - x0)
-        els.append(f'<rect x="{x0}" y="{yy+6}" width="{bw:.1f}" height="22" rx="4" fill="{col}"/>')
+        els.append(f'<rect x="{x0}" y="{yy+6}" width="{bw:.1f}" height="21" rx="4" fill="{col}"/>')
         mx = sx(max_ae)
-        els.append(f'<line x1="{x0+bw:.1f}" y1="{yy+17}" x2="{mx:.1f}" y2="{yy+17}" stroke="#475569" stroke-width="1.6"/>')
-        els.append(f'<polygon points="{mx:.1f},{yy+11} {mx+6:.1f},{yy+17} {mx:.1f},{yy+23} {mx-6:.1f},{yy+17}" fill="#1E293B"/>')
+        els.append(f'<line x1="{x0+bw:.1f}" y1="{yy+16.5}" x2="{mx:.1f}" y2="{yy+16.5}" stroke="#475569" stroke-width="1.5"/>')
+        els.append(f'<polygon points="{mx:.1f},{yy+10.5} {mx+6:.1f},{yy+16.5} {mx:.1f},{yy+22.5} {mx-6:.1f},{yy+16.5}" fill="#1E293B"/>')
         badge = s.get("badge") or (
             "PASS + EXC"
             if mae <= 1.0 and max_ae <= 5.0
@@ -269,8 +334,11 @@ def build_fig3_generalization_grid(suites: list[dict[str, Any]]) -> str:
             else "CLIFF VAR"
         )
         bcol = "#059669" if "EXC" in badge else "#0284C7" if "PASS" in badge else "#D97706"
-        els.append(f'<text x="{x0+bar_w+14}" y="{yy+21}" font-size="11.5" font-weight="700" fill="#0F172A">MAE {mae:.3f} | Max {max_ae:.3f} pp</text>')
-        els.append(f'<text x="{w-20}" y="{yy+21}" font-size="10.5" font-weight="700" fill="{bcol}" text-anchor="end">{badge}</text>')
+        els.append(
+            f'<text x="{x0+bar_w+14}" y="{yy+20}" font-size="11.5" font-weight="700" fill="#0F172A">'
+            f'MAE {mae:.3f} | Max {max_ae:.3f} pp</text>'
+        )
+        els.append(f'<text x="{w-20}" y="{yy+20}" font-size="10.5" font-weight="700" fill="{bcol}" text-anchor="end">{badge}</text>')
 
     return _svg_wrap(w, h, els)
 
@@ -285,10 +353,14 @@ def build_fig4_256k_scaling(scale_report: dict[str, Any]) -> str:
 
     els: list[str] = [
         f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
-        ('<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
-        'Pure-CPU 256K Long-Context &amp; 1M-Slot Offline KV Cache Scaling (weka_256k_cpu_scale)</text>'),
-        ('<text x="36" y="54" font-size="12" fill="#475569">'
-        '167 unclipped turns up to 214,464 tokens (11.98M total prompt tokens) simulated on single-core CPU in ~16s and 1.41 GiB peak RSS</text>'),
+        (
+            '<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            'Pure-CPU 256K Long-Context &amp; 1M-Slot Offline KV Cache Scaling (weka_256k_cpu_scale)</text>'
+        ),
+        (
+            '<text x="36" y="54" font-size="12" fill="#475569">'
+            '167 unclipped turns up to 214,464 tokens (11.98M total prompt tokens) simulated on single-core CPU in ~16s and 1.41 GiB peak RSS</text>'
+        ),
     ]
 
     px0, py0, pw, ph = 86, 86, 460, 240
@@ -303,6 +375,10 @@ def build_fig4_256k_scaling(scale_report: dict[str, Any]) -> str:
         els.append(f'<line x1="{x:.1f}" y1="{py0}" x2="{x:.1f}" y2="{py0+ph}" stroke="#E2E8F0" stroke-width="1"/>')
         els.append(f'<text x="{x:.1f}" y="{py0+ph+18}" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">{cap//1024}K slots</text>')
 
+    els.append(
+        f'<text x="28" y="{py0+ph/2:.1f}" font-size="12" font-weight="600" fill="#334155" '
+        f'text-anchor="middle" transform="rotate(-90 28 {py0+ph/2:.1f})">Cache Hit Rate (%)</text>'
+    )
     for pol in ("lru", "slru"):
         if pol not in by_pol:
             continue
@@ -311,28 +387,218 @@ def build_fig4_256k_scaling(scale_report: dict[str, Any]) -> str:
         els.append(f'<polyline fill="none" stroke="{col}" stroke-width="2.6" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>')
         for (x, y), cap in zip(pts, caps, strict=True):
             hr = by_pol[pol][cap]["hit_rate_pct"]
-            dy = -14 if pol == "lru" else 20
-            dx = 22 if (pol == "slru" and cap == 524288) else 0
+            if cap == 262144:
+                dy = -16 if pol == "lru" else 20
+                dx = -14 if pol == "lru" else 0
+            elif cap == 524288:
+                dy = -14 if pol == "lru" else 20
+                dx = -10 if pol == "lru" else 22
+            else:
+                dy = 20 if pol == "lru" else -14
+                dx = 0
             els.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{col}"/>')
             els.append(f'<text x="{x+dx:.1f}" y="{y+dy:.1f}" font-size="10.5" font-weight="700" fill="{col}" text-anchor="middle">{POLICY_LABELS[pol]} {hr:.1f}%</text>')
 
     els.append(f'<text x="{px0+pw/2:.1f}" y="{py0+ph+44}" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">Simulated KV Pool Capacity</text>')
 
-    tx0, ty0 = 620, 96
-    els.append(f'<text x="{tx0}" y="84" font-size="13" font-weight="700" fill="#0F172A">Simulated GPU HBM vs Offline CPU Cost</text>')
+    tx0, ty0 = 610, 96
+    els.append(f'<text x="{tx0}" y="84" font-size="13" font-weight="700" fill="#0F172A">Modeled GPU HBM vs Offline CPU Footprint (GiB)</text>')
     rows_right = [
-        ("262K slots", 64, by_pol["lru"][262144]["wall_time_s"], by_pol["lru"][262144]["peak_worker_rss_mib"] / 1024),
-        ("524K slots", 128, by_pol["lru"][524288]["wall_time_s"], by_pol["lru"][524288]["peak_worker_rss_mib"] / 1024),
-        ("1,048K slots", 256, by_pol["lru"][1048576]["wall_time_s"], by_pol["lru"][1048576]["peak_worker_rss_mib"] / 1024),
+        ("256K slots", 64, by_pol["lru"][262144]["wall_time_s"], by_pol["lru"][262144]["peak_worker_rss_mib"] / 1024),
+        ("512K slots", 128, by_pol["lru"][524288]["wall_time_s"], by_pol["lru"][524288]["peak_worker_rss_mib"] / 1024),
+        ("1024K slots", 256, by_pol["lru"][1048576]["wall_time_s"], by_pol["lru"][1048576]["peak_worker_rss_mib"] / 1024),
     ]
     for idx, (label, hbm_gb, wall_s, rss_gb) in enumerate(rows_right):
-        yy = ty0 + idx * 78
-        bw = (hbm_gb / 256.0) * 340
-        els.append(f'<text x="{tx0}" y="{yy+14}" font-size="12" font-weight="700" fill="#0F172A">{label}   (Qwen3-32B KV equiv: {hbm_gb} GiB GPU HBM)</text>')
-        els.append(f'<rect x="{tx0}" y="{yy+22}" width="340" height="22" rx="4" fill="#F1F5F9"/>')
-        els.append(f'<rect x="{tx0}" y="{yy+22}" width="{bw:.1f}" height="22" rx="4" fill="#0284C7"/>')
-        els.append(f'<text x="{tx0+350}" y="{yy+37}" font-size="11.5" font-weight="700" fill="#0D9488">{wall_s:.1f}s | {rss_gb:.2f} GiB</text>')
-        els.append(f'<text x="{tx0}" y="{yy+58}" font-size="10.5" fill="#64748B">Host CPU memory stays flat (~1.41 GiB) while modeled HBM scales 4x</text>')
+        yy = ty0 + idx * 74
+        bw_hbm = (hbm_gb / 256.0) * 330
+        bw_rss = max(6.0, (rss_gb / 256.0) * 330)
+        els.append(f'<text x="{tx0}" y="{yy+14}" font-size="12" font-weight="700" fill="#0F172A">{label}   (wall time: {wall_s:.1f}s on 1 CPU core)</text>')
+        els.append(f'<rect x="{tx0}" y="{yy+22}" width="330" height="14" rx="3" fill="#F1F5F9"/>')
+        els.append(f'<rect x="{tx0}" y="{yy+22}" width="{bw_hbm:.1f}" height="14" rx="3" fill="#0284C7"/>')
+        els.append(f'<text x="{tx0+338}" y="{yy+33}" font-size="11" font-weight="700" fill="#0284C7">{hbm_gb} GiB HBM</text>')
+        els.append(f'<rect x="{tx0}" y="{yy+40}" width="330" height="14" rx="3" fill="#F1F5F9"/>')
+        els.append(f'<rect x="{tx0}" y="{yy+40}" width="{bw_rss:.1f}" height="14" rx="3" fill="#0D9488"/>')
+        els.append(f'<text x="{tx0+338}" y="{yy+51}" font-size="11" font-weight="700" fill="#0D9488">{rss_gb:.2f} GiB CPU</text>')
+    els.append(f'<text x="{tx0}" y="{ty0+236}" font-size="10.5" fill="#64748B">Blue = Qwen3-32B KV HBM equivalent (4x growth)   |   Teal = flat host RSS (~1.41 GiB)</text>')
+
+    return _svg_wrap(w, h, els)
+
+
+def build_fig5_collector_regret_and_ttft(
+    collector_ab: dict[str, Any],
+    regret_rep: dict[str, Any],
+    live_ab: dict[str, Any],
+) -> str:
+    w, h = 1280, 440
+    arms = collector_ab["summary_by_arm"]
+    ra = regret_rep["regret_audit"]
+    comp = regret_rep["compute_comparison"]
+    ab = live_ab["live_ab_summary"]
+    deltas = ab["delta_recommended_vs_lru"]
+
+    els: list[str] = [
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
+        (
+            '<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            'End-to-End Systems Impact: Zero-Sync Collection, Policy Regret &amp; Live TTFT Speedup</text>'
+        ),
+        (
+            '<text x="36" y="54" font-size="12" fill="#475569">'
+            'All metrics measured directly on RTX 4090 (18 collector A/B runs, 92 policy-regret runs, 4 streaming SSE A/B runs)</text>'
+        ),
+    ]
+
+    p1x, p1y, p1w, p1h = 36, 84, 382, 326
+    els.append(f'<rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>')
+    els.append(f'<text x="{p1x+16}" y="{p1y+26}" font-size="13" font-weight="700" fill="#0F172A">A. Collector Runtime Overhead (%)</text>')
+    els.append(f'<text x="{p1x+16}" y="{p1y+44}" font-size="11" fill="#64748B">Lower is better (0.00% = uninstrumented server)</text>')
+
+    col_rows = [
+        ("Sync Collector (Eager)", arms["sync_collector_eager"]["duration_overhead_pct"], f'{arms["sync_collector_eager"]["sync_calls_total"]:,} syncs | +6.64% early bias', "#DC2626"),
+        ("CUDA-Event (Eager)", arms["cuda_event_eager"]["duration_overhead_pct"], "0 syncs | 100% async harvested", "#D97706"),
+        ("CUDA-Event (Overlap+CG)", arms["cuda_event_overlap_cg"]["duration_overhead_pct"], "0 syncs | +0.05% early bias | native CG", "#0D9488"),
+    ]
+    bx0, by0, bw_max = p1x + 16, p1y + 72, 270
+    for i, (lbl, pct, sub, col) in enumerate(col_rows):
+        yy = by0 + i * 78
+        els.append(f'<text x="{bx0}" y="{yy+14}" font-size="12" font-weight="700" fill="#1E293B">{_esc(lbl)}</text>')
+        els.append(f'<rect x="{bx0}" y="{yy+22}" width="{bw_max}" height="22" rx="4" fill="#E2E8F0"/>')
+        bw = max(6.0, (max(0.0, pct) / 2.4) * bw_max)
+        els.append(f'<rect x="{bx0}" y="{yy+22}" width="{bw:.1f}" height="22" rx="4" fill="{col}"/>')
+        els.append(f'<text x="{bx0+bw_max+10}" y="{yy+38}" font-size="12" font-weight="700" fill="{col}">{pct:+.2f}%</text>')
+        els.append(f'<text x="{bx0}" y="{yy+58}" font-size="10.5" fill="#475569">{_esc(sub)}</text>')
+
+    p2x, p2y, p2w, p2h = 444, 84, 396, 326
+    els.append(f'<rect x="{p2x}" y="{p2y}" width="{p2w}" height="{p2h}" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>')
+    els.append(f'<text x="{p2x+16}" y="{p2y+26}" font-size="13" font-weight="700" fill="#0F172A">B. Policy Regret Across 23 Groups (92 Runs)</text>')
+    els.append(
+        f'<text x="{p2x+16}" y="{p2y+44}" font-size="11" fill="#64748B">'
+        f'CPU sweep {comp["speedup_vs_gpu_sweep"]:.1f}x faster than GPU (0 GPU used)</text>'
+    )
+
+    reg_rows = [
+        ("Always-LRU Default", ra["mean_always_lru_regret_pp"], ra["max_always_lru_regret_pp"], "#94A3B8", "baseline default"),
+        ("Nominal HiSim Policy", ra["mean_sim_regret_pp"], ra["max_sim_regret_pp"], "#0284C7", f'-{ra["regret_reduction_pct"]:.1f}% vs LRU | 20/23 near-opt'),
+        ("Risk-Flagged HiSim (±5%)", ra["risk_adjusted_mean_regret_pp"], ra["risk_adjusted_max_regret_pp"], "#0D9488", f'-{(1.0 - ra["risk_adjusted_mean_regret_pp"]/ra["mean_always_lru_regret_pp"])*100:.1f}% vs LRU | max {ra["risk_adjusted_max_regret_pp"]:.2f} pp'),
+    ]
+    r2x, r2y, r2w = p2x + 16, p2y + 72, 265
+    for i, (lbl, mean_r, max_r, col, sub) in enumerate(reg_rows):
+        yy = r2y + i * 78
+        els.append(f'<text x="{r2x}" y="{yy+14}" font-size="12" font-weight="700" fill="#1E293B">{_esc(lbl)}</text>')
+        els.append(f'<rect x="{r2x}" y="{yy+22}" width="{r2w}" height="22" rx="4" fill="#E2E8F0"/>')
+        bw = max(6.0, (mean_r / 1.35) * r2w)
+        els.append(f'<rect x="{r2x}" y="{yy+22}" width="{bw:.1f}" height="22" rx="4" fill="{col}"/>')
+        els.append(f'<text x="{r2x+r2w+10}" y="{yy+38}" font-size="12" font-weight="700" fill="{col}">{mean_r:.3f} pp</text>')
+        els.append(f'<text x="{r2x}" y="{yy+58}" font-size="10.5" fill="#475569">{_esc(sub)}</text>')
+
+    p3x, p3y, p3w, p3h = 866, 84, 378, 326
+    els.append(f'<rect x="{p3x}" y="{p3y}" width="{p3w}" height="{p3h}" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>')
+    els.append(f'<text x="{p3x+16}" y="{p3y+26}" font-size="13" font-weight="700" fill="#0F172A">C. Live RTX 4090 SSE A/B (slru vs lru)</text>')
+    els.append(
+        f'<text x="{p3x+16}" y="{p3y+44}" font-size="11" fill="#64748B">'
+        f'kvsim recommend chose slru in 37.1s ({ab["decision_speedup_vs_gpu_sweep"]:.1f}x faster)</text>'
+    )
+
+    ab_rows = [
+        ("Cache Hit Rate", f'{ab["baseline_lru"]["hit_rate_pct"]:.2f}% -> {ab["recommended"]["hit_rate_pct"]:.2f}%', f'+{deltas["hit_rate_gain_pp"]:.2f} pp', "#0D9488"),
+        ("Mean TTFT (SSE)", f'{ab["baseline_lru"]["ttft_mean_ms"]:.0f} -> {ab["recommended"]["ttft_mean_ms"]:.0f} ms', f'{deltas["ttft_mean_change_pct"]:.2f}%', "#0284C7"),
+        ("Mean E2E Latency", f'{ab["baseline_lru"]["e2e_mean_ms"]:.0f} -> {ab["recommended"]["e2e_mean_ms"]:.0f} ms', f'{deltas["e2e_mean_change_pct"]:.2f}%', "#0284C7"),
+        ("Prompt Throughput", f'{ab["baseline_lru"]["throughput_prompt_tok_s"]:,.0f} -> {ab["recommended"]["throughput_prompt_tok_s"]:,.0f} tok/s', f'+{deltas["throughput_gain_pct"]:.2f}%', "#0D9488"),
+    ]
+    t3x, t3y = p3x + 16, p3y + 72
+    for i, (metric, detail, badge, col) in enumerate(ab_rows):
+        yy = t3y + i * 60
+        els.append(f'<rect x="{t3x}" y="{yy}" width="{p3w-32}" height="48" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>')
+        els.append(f'<text x="{t3x+12}" y="{yy+19}" font-size="12" font-weight="700" fill="#0F172A">{_esc(metric)}</text>')
+        els.append(f'<text x="{t3x+12}" y="{yy+36}" font-size="10.5" fill="#475569">{_esc(detail)}</text>')
+        els.append(f'<text x="{t3x+p3w-44}" y="{yy+30}" font-size="14" font-weight="700" fill="{col}" text-anchor="end">{_esc(badge)}</text>')
+
+    return _svg_wrap(w, h, els)
+
+
+def build_fig6_hicache_l1_l2(hicache_rep: dict[str, Any]) -> str:
+    w, h = 1240, 460
+    wm = hicache_rep["weka_matrix"]
+    cells = wm["cells"]
+    pcie = hicache_rep["pcie_bandwidth"]
+    lookup = {(c["policy"], int(c["max_total_tokens"])): c for c in cells}
+
+    els: list[str] = [
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
+        (
+            f'<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            f'L1 GPU + L2 Host DRAM HiCache Closed-Loop Validation (Total MAE = {wm["total_mae_pp"]:.4f} pp, '
+            f'MaxAE = {wm["total_max_ae_pp"]:.4f} pp)</text>'
+        ),
+        (
+            f'<text x="36" y="54" font-size="12" fill="#475569">'
+            f'weka_eval_heldout (hicache_ratio=2.0, write_through, PCIe {pcie["measured_h2d_effective_gb_s"]:.2f}/{pcie["measured_d2h_effective_gb_s"]:.2f} GB/s)   |   '
+            f'L1 Device MAE {wm["device_mae_pp"]:.2f} pp, L2 Host MAE {wm["host_mae_pp"]:.2f} pp, Spearman = 1.00</text>'
+        ),
+    ]
+
+    panels = [
+        (28672, 82, "28K L1 + 57K L2 (SLRU wins +5.22 pp over LRU)"),
+        (45056, 666, "45K L1 + 90K L2 (winner flips to LRU at 71.21%)"),
+    ]
+    py0, pw, ph = 96, 514, 270
+    y_max = 80.0
+
+    def sy(pct: float) -> float:
+        return py0 + ph - (pct / y_max) * ph
+
+    els.append(
+        f'<text x="26" y="{py0+ph/2:.1f}" font-size="12" font-weight="600" fill="#334155" '
+        f'text-anchor="middle" transform="rotate(-90 26 {py0+ph/2:.1f})">Cache Hit Rate (%)</text>'
+    )
+
+    for cap, px0, title in panels:
+        els.append(f'<text x="{px0}" y="84" font-size="13" font-weight="700" fill="#0F172A">{_esc(title)}</text>')
+        els.append(f'<rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#F8FAFC" stroke="#CBD5E1"/>')
+        for yv in (0, 20, 40, 60, 80):
+            yy = sy(yv)
+            els.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="#E2E8F0"/>')
+            els.append(f'<text x="{px0-8}" y="{yy+4:.1f}" font-size="11" fill="#475569" text-anchor="end">{yv}%</text>')
+
+        group_w = pw / len(POLICY_ORDER)
+        bar_w = 34
+        for idx, pol in enumerate(POLICY_ORDER):
+            c = lookup[(pol, cap)]
+            gx = px0 + idx * group_w + group_w / 2
+            x_srv = gx - bar_w - 4
+            x_sim = gx + 4
+
+            for x_pos, dev_p, host_p, tot_p, is_sim in (
+                (x_srv, c["server_device_hit_pct"], c["server_host_hit_pct"], c["server_total_hit_pct"], False),
+                (x_sim, c["sim_device_hit_pct"], c["sim_host_hit_pct"], c["sim_total_hit_pct"], True),
+            ):
+                y_dev = sy(dev_p)
+                h_dev = py0 + ph - y_dev
+                y_tot = sy(dev_p + host_p)
+                h_host = y_dev - y_tot
+                dev_fill = "#0284C7" if not is_sim else "#38BDF8"
+                host_fill = "#0D9488" if not is_sim else "#5EEAD4"
+                stroke = ' stroke="#0F172A" stroke-width="1.0" stroke-dasharray="3,2"' if is_sim else ""
+                els.append(f'<rect x="{x_pos:.1f}" y="{y_dev:.1f}" width="{bar_w}" height="{h_dev:.1f}" fill="{dev_fill}"{stroke}/>')
+                els.append(f'<rect x="{x_pos:.1f}" y="{y_tot:.1f}" width="{bar_w}" height="{h_host:.1f}" fill="{host_fill}"{stroke}/>')
+                els.append(f'<text x="{x_pos+bar_w/2:.1f}" y="{y_tot-6:.1f}" font-size="9.5" font-weight="700" fill="#1E293B" text-anchor="middle">{tot_p:.1f}%</text>')
+
+            els.append(f'<text x="{gx:.1f}" y="{py0+ph+18}" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="middle">{POLICY_LABELS[pol]}</text>')
+            err = c["total_abs_err_pp"]
+            ecol = "#059669" if err == 0.0 else "#475569"
+            els.append(f'<text x="{gx:.1f}" y="{py0+ph+34}" font-size="10" font-weight="600" fill="{ecol}" text-anchor="middle">|err| {err:.2f} pp</text>')
+
+    ly = 432
+    legend_items = [
+        ("#0284C7", "", "Server L1 Device"),
+        ("#0D9488", "", "Server L2 Host DRAM"),
+        ("#38BDF8", ' stroke="#0F172A" stroke-dasharray="3,2"', "HiSim L1 Device"),
+        ("#5EEAD4", ' stroke="#0F172A" stroke-dasharray="3,2"', "HiSim L2 Host DRAM"),
+    ]
+    for i, (fill, st, lbl) in enumerate(legend_items):
+        lx = 195 + i * 225
+        els.append(f'<rect x="{lx}" y="{ly-11}" width="18" height="12" rx="2" fill="{fill}"{st}/>')
+        els.append(f'<text x="{lx+24}" y="{ly-1}" font-size="11.5" font-weight="600" fill="#334155">{lbl}</text>')
 
     return _svg_wrap(w, h, els)
 
@@ -361,10 +627,34 @@ def main() -> int:
         build_fig2_ablation_ladder(mrc, mat, knn), encoding="utf-8"
     )
 
-    suites = [
+    causal = json.loads((rdir / "causal_ablation_and_reeval.json").read_text(encoding="utf-8"))
+    ov_ev = causal["suite_comparison"]["default_overlap_cg_0_6b"]["cuda_event_nogap"]
+    ov_non_cliff = [c for c in ov_ev["cells"] if int(c["max_total_tokens"]) != 45056]
+    ov_non_cliff_mae = sum(float(c["abs_err_pp"]) for c in ov_non_cliff) / len(ov_non_cliff)
+    ov_non_cliff_max = max(float(c["abs_err_pp"]) for c in ov_non_cliff)
+    comp_ev = causal["suite_comparison"]["weka_v3_compaction_0_6b"]["cuda_event_nogap"]
+    q17_ev = causal["suite_comparison"]["qwen3_1_7b_matrix"]["cuda_event_nogap"]
+    hc_wm = json.loads((rdir / "hicache_l1_l2_report.json").read_text(encoding="utf-8"))["weka_matrix"]
+    swe_m = json.loads((rdir / "swebench_text_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
+    blind_m = json.loads((rdir / "blind_weka_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
+    ld_m = json.loads((rdir / "long_decode_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
+
+    suites: list[dict[str, Any]] = [
+        {
+            "label": "L1+L2 HiCache (GPU + Host DRAM)",
+            "sub": "weka_eval_heldout (8 cells, ratio=2.0, Spearman=1.0)",
+            "mae_pp": hc_wm["total_mae_pp"],
+            "max_ae_pp": hc_wm["total_max_ae_pp"],
+        },
+        {
+            "label": "Real Text SWE-bench OpenHands (Zero-Shot)",
+            "sub": "1.27M real tokens, 7.8K shared prompt (12 cells, 5/12 exact)",
+            "mae_pp": swe_m["mae_pp"],
+            "max_ae_pp": swe_m["max_abs_error_pp"],
+        },
         {
             "label": "Qwen3-0.6B Primary 4x5 Matrix",
-            "sub": "weka_eval_matrix (20 cells, overlap=OFF)",
+            "sub": "weka_eval_matrix (20 cells, 163 turns, overlap=OFF)",
             "mae_pp": mat["matrix"]["mae_pp"],
             "max_ae_pp": mat["matrix"]["max_abs_error_pp"],
         },
@@ -374,73 +664,72 @@ def main() -> int:
             "mae_pp": held["matrix"]["mae_pp"],
             "max_ae_pp": held["matrix"]["max_abs_error_pp"],
         },
-    ]
-    optional_suites = [
-        ("v3_long_decode_4x3_report.json", "Qwen3-0.6B Long-Decode Regime (192 tok, 32K)", "weka_v3_long_decode (12 unseen cells, zero retrain)"),
-        ("v3_compaction_branch_4x3_report.json", "Qwen3-0.6B Compaction & Branching (32K)", "weka_v3_compaction_branch (12 unseen cells, zero retrain)"),
-        ("v3_qwen3_1_7b_matrix_4x3_report.json", "Qwen3-1.7B Second Model (3x Params, 163 turns)", "weka_eval_matrix (12 cells, self-calibrated via kvsim)"),
-    ]
-    for fname, label, sub in optional_suites:
-        path = rdir / fname
-        if path.is_file():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            m = data["matrix"]
-            suites.append(
-                {
-                    "label": label,
-                    "sub": sub,
-                    "mae_pp": m["mae_pp"],
-                    "max_ae_pp": m["max_abs_error_pp"],
-                }
-            )
-    suites.append(
         {
-            "label": "Qwen3-0.6B Cross-Config (LPM / Prio / page=1)",
+            "label": "Frozen Blind Weka 4x3 (Zero Retrain)",
+            "sub": "disjoint 24% rollback traces (12 cells, 3/3 Top-1 exact)",
+            "mae_pp": blind_m["mae_pp"],
+            "max_ae_pp": blind_m["max_abs_error_pp"],
+        },
+        {
+            "label": "Long-Decode Regime (192 tok, 32K)",
+            "sub": "weka_v3_long_decode (12 unseen cells, zero retrain)",
+            "mae_pp": ld_m["mae_pp"],
+            "max_ae_pp": ld_m["max_abs_error_pp"],
+        },
+        {
+            "label": "Compaction & Branching (32K, CUDA-Event)",
+            "sub": "weka_v3_compaction_branch (12 unseen cells, zero retrain)",
+            "mae_pp": comp_ev["mae_pp"],
+            "max_ae_pp": comp_ev["max_ae_pp"],
+        },
+        {
+            "label": "Qwen3-1.7B Second Model (CUDA-Event)",
+            "sub": "weka_eval_matrix (12 cells, down from 1.39 pp sync)",
+            "mae_pp": q17_ev["mae_pp"],
+            "max_ae_pp": q17_ev["max_ae_pp"],
+        },
+        {
+            "label": "Cross-Config (LPM / Prio / page=1)",
             "sub": "weka_eval_heldout (5 non-default configs, zero retrain)",
             "mae_pp": cross["mae_pp"],
             "max_ae_pp": cross["max_error_pp"],
-        }
-    )
-    rep_ov = rdir / "v3_default_overlap_cg_repeat_analysis.json"
-    if rep_ov.is_file():
-        ov = json.loads(rep_ov.read_text(encoding="utf-8"))
-        suites.append(
-            {
-                "label": "Qwen3-0.6B Default Overlap+CG (Non-Cliff 8c)",
-                "sub": "weka_eval_heldout 28K+64K (production defaults, 4/4 exact @28K)",
-                "mae_pp": ov["non_cliff_8cell_mae_pp"],
-                "max_ae_pp": ov["non_cliff_8cell_max_ae_pp"],
-            }
-        )
-        suites.append(
-            {
-                "label": "Qwen3-0.6B Default Overlap+CG (12c, 45K 3x Mean)",
-                "sub": "45K cliff: lru/slru/prio swing 3.22-5.35 pp (tlru 0.00 pp); 8c single run",
-                "mae_pp": ov["matrix_12cell_repeat_mean_mae_pp"],
-                "max_ae_pp": ov["matrix_12cell_repeat_mean_max_ae_pp"],
-                "badge": "45K CLIFF",
-            }
-        )
-    q17_held = rdir / "v3_qwen3_1_7b_4x3_report.json"
-    if q17_held.is_file():
-        d17 = json.loads(q17_held.read_text(encoding="utf-8"))["matrix"]
-        suites.append(
-            {
-                "label": "Qwen3-1.7B Held-out 4x3 (59-turn 45K Cliff)",
-                "sub": "lru@45K live server swings 6.12 pp across 3 repeats (2ms race)",
-                "mae_pp": d17["mae_pp"],
-                "max_ae_pp": d17["max_abs_error_pp"],
-                "badge": "45K CLIFF",
-            }
-        )
+        },
+        {
+            "label": "Default Overlap + CUDA Graph (Non-Cliff 8c)",
+            "sub": "CUDA-Event native calibration (6/8 cells exact 0.000 pp)",
+            "mae_pp": ov_non_cliff_mae,
+            "max_ae_pp": ov_non_cliff_max,
+        },
+        {
+            "label": "Default Overlap + CUDA Graph (12c w/ 45K Cliff)",
+            "sub": "45K cliff: live server swings 3.22-5.35 pp; flagged UNCERTAIN",
+            "mae_pp": ov_ev["mae_pp"],
+            "max_ae_pp": ov_ev["max_ae_pp"],
+            "badge": "45K CLIFF",
+        },
+    ]
 
-    (odir / "fig3_v3_generalization_matrix.svg").write_text(
+    (odir / "fig3_generalization_matrix.svg").write_text(
         build_fig3_generalization_grid(suites), encoding="utf-8"
     )
     (odir / "fig4_256k_cpu_scaling.svg").write_text(
         build_fig4_256k_scaling(scale), encoding="utf-8"
     )
-    print(f"Generated 4 vector SVG figures in {odir} (generalization suites={len(suites)}).")
+    (odir / "fig5_collector_regret_and_ttft.svg").write_text(
+        build_fig5_collector_regret_and_ttft(
+            json.loads((rdir / "cuda_event_collector_ab.json").read_text(encoding="utf-8")),
+            json.loads((rdir / "policy_regret_and_sensitivity.json").read_text(encoding="utf-8")),
+            json.loads((rdir / "live_ab_ttft.json").read_text(encoding="utf-8")),
+        ),
+        encoding="utf-8",
+    )
+    (odir / "fig6_hicache_l1_l2.svg").write_text(
+        build_fig6_hicache_l1_l2(
+            json.loads((rdir / "hicache_l1_l2_report.json").read_text(encoding="utf-8"))
+        ),
+        encoding="utf-8",
+    )
+    print(f"Generated 6 vector SVG figures in {odir} (generalization suites={len(suites)}).")
     return 0
 
 

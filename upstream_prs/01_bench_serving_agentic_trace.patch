@@ -1,0 +1,179 @@
+diff --git a/python/sglang/benchmark/datasets/agentic_trace.py b/python/sglang/benchmark/datasets/agentic_trace.py
+index 9b7b9545..09c8c33a 100644
+--- a/python/sglang/benchmark/datasets/agentic_trace.py
++++ b/python/sglang/benchmark/datasets/agentic_trace.py
+@@ -2,7 +2,7 @@ import json
+ import os
+ from argparse import Namespace
+ from dataclasses import dataclass
+-from typing import List, Optional
++from typing import Any, Dict, List, Optional
+ 
+ import numpy as np
+ from transformers import PreTrainedTokenizerBase
+@@ -14,6 +14,29 @@ from sglang.benchmark.datasets.common import BaseDataset, DatasetRow
+ DEFAULT_AGENTIC_OUTPUT_LEN = 220
+ 
+ 
++
++def extract_turn_schedule(conversation: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
++    schedule: List[Dict[str, Any]] = []
++    for turn in conversation:
++        if not turn.get("messages"):
++            continue
++        schedule.append(
++            {
++                "think_time_s": float(turn.get("think_time_s", 0.0) or 0.0),
++                "output_tokens": (
++                    int(turn["output_tokens"])
++                    if turn.get("output_tokens") is not None
++                    else None
++                ),
++                "priority": (
++                    int(turn["priority"]) if turn.get("priority") is not None else None
++                ),
++                "recorded_assistant": turn.get("recorded_assistant"),
++            }
++        )
++    return schedule
++
++
+ @dataclass
+ class AgenticTraceDataset(BaseDataset):
+     """Multi-turn agentic trace loader (e.g. OpenHands / SWE-smith traces).
+@@ -75,27 +98,48 @@ class AgenticTraceDataset(BaseDataset):
+         if offset:
+             conversations = conversations[offset:] + conversations[:offset]
+ 
+-        output_len = self.fixed_output_len or DEFAULT_AGENTIC_OUTPUT_LEN
++        default_output_len = self.fixed_output_len or DEFAULT_AGENTIC_OUTPUT_LEN
+ 
+         filtered_dataset: List[DatasetRow] = []
+         for conversation in conversations:
+             if self.num_requests > 0 and len(filtered_dataset) >= self.num_requests:
+                 break
+ 
+-            prompt = [turn["messages"] for turn in conversation if turn.get("messages")]
++            valid_turns = [turn for turn in conversation if turn.get("messages")]
+             if self.max_turns:
+-                prompt = prompt[: self.max_turns]
+-            if not prompt:
++                valid_turns = valid_turns[: self.max_turns]
++            if not valid_turns:
+                 continue
+ 
+-            # Informational only: multi-turn replay ignores per-row prompt_len.
+-            prompt_len = int(conversation[0].get("prompt_tokens", 0))
++            prompt = [turn["messages"] for turn in valid_turns]
++            first_turn = valid_turns[0]
++            prompt_len = int(first_turn.get("prompt_tokens", 0))
++            row_output_len = (
++                int(first_turn["output_tokens"])
++                if self.fixed_output_len is None
++                and first_turn.get("output_tokens") is not None
++                and int(first_turn["output_tokens"]) > 0
++                else default_output_len
++            )
++            arrival = first_turn.get("arrival_time_s")
++            timestamp = float(arrival) if isinstance(arrival, (int, float)) else None
++            routing_key = (
++                str(first_turn["session_id"])
++                if first_turn.get("session_id") is not None
++                else None
++            )
++            extra_body: Dict[str, Any] = {}
++            if first_turn.get("priority") is not None:
++                extra_body["priority"] = int(first_turn["priority"])
+ 
+             filtered_dataset.append(
+                 DatasetRow(
+                     prompt=prompt,
+                     prompt_len=prompt_len,
+-                    output_len=output_len,
++                    output_len=row_output_len,
++                    timestamp=timestamp,
++                    routing_key=routing_key,
++                    extra_request_body=extra_body or None,
+                 )
+             )
+ 
+@@ -110,5 +154,5 @@ class AgenticTraceDataset(BaseDataset):
+             f"(offset={offset}, turns/conv min={min(num_turns)} "
+             f"max={max(num_turns)} avg={np.mean(num_turns):.1f})"
+         )
+-        print(f"#Output tokens per turn: {output_len}")
++        print(f"#Output tokens per turn: {default_output_len}")
+         return filtered_dataset
+diff --git a/test/registered/unit/bench/test_agentic_trace_dataset.py b/test/registered/unit/bench/test_agentic_trace_dataset.py
+new file mode 100644
+index 00000000..86e8883e
+--- /dev/null
++++ b/test/registered/unit/bench/test_agentic_trace_dataset.py
+@@ -0,0 +1,67 @@
++import json
++from argparse import Namespace
++from pathlib import Path
++
++from sglang.benchmark.datasets.agentic_trace import (
++    DEFAULT_AGENTIC_OUTPUT_LEN,
++    AgenticTraceDataset,
++    extract_turn_schedule,
++)
++
++
++def test_agentic_trace_from_args_backward_compat_and_metadata(tmp_path: Path) -> None:
++    payload = {
++        "metadata": {"source": "unit"},
++        "conversations": [
++            [
++                {"messages": [{"role": "user", "content": "hi"}], "prompt_tokens": 128},
++                {"messages": [{"role": "user", "content": "next"}], "prompt_tokens": 256},
++            ],
++            [
++                {
++                    "messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}],
++                    "prompt_tokens": 512,
++                    "session_id": "sess-1",
++                    "arrival_time_s": 0.25,
++                    "think_time_s": 0.0,
++                    "output_tokens": 48,
++                    "priority": 2,
++                },
++                {
++                    "messages": [{"role": "user", "content": "tool out"}],
++                    "prompt_tokens": 640,
++                    "think_time_s": 0.5,
++                    "output_tokens": 32,
++                    "priority": 2,
++                    "recorded_assistant": "done",
++                },
++            ],
++        ],
++    }
++    path = tmp_path / "trace.json"
++    path.write_text(json.dumps(payload), encoding="utf-8")
++
++    args = Namespace(
++        dataset_path=str(path),
++        num_prompts=2,
++        sharegpt_output_len=None,
++        dataset_offset=0,
++        agentic_max_turns=None,
++    )
++    ds = AgenticTraceDataset.from_args(args)
++    rows = ds.load(tokenizer=None)
++    assert len(rows) == 2
++    assert rows[0].output_len == DEFAULT_AGENTIC_OUTPUT_LEN
++    assert rows[0].timestamp is None
++    assert rows[0].routing_key is None
++    assert rows[0].extra_request_body == {}
++
++    assert rows[1].output_len == 48
++    assert rows[1].timestamp == 0.25
++    assert rows[1].routing_key == "sess-1"
++    assert rows[1].extra_request_body == {"priority": 2}
++
++    sched = extract_turn_schedule(payload["conversations"][1])
++    assert len(sched) == 2
++    assert sched[1]["think_time_s"] == 0.5
++    assert sched[1]["recorded_assistant"] == "done"
