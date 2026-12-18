@@ -52,6 +52,7 @@ python scripts/run_mrc_ablation.py \
 
 在真实服务中，部分容量区间处于多会话抢占悬崖，真实 GPU 自身多次运行都会出现 `3–6 pp` 波动。针对这一物理特性，`kvsim recommend` 对每个容量同时在 `0.95x / 1.00x / 1.05x` 步耗时尺度下并行扫描候选策略：
 
+- 全部配置由 `run_simulations` 在一个预先加载 SGLang 的进程中派生子进程执行，避免每次仿真重复导入。在 AMD Ryzen 9 7945HX 上用 8 个并行进程运行 36 次留出集仿真，耗时从 74.5–94.7 秒降到 23.3–25.0 秒，命中率逐位一致。
 - 若冠军策略在微扰下发生翻转、或前两名差距小于 `0.5 pp`、或任一策略最大摆幅超过 `1.0 pp`（悬崖阈值），即标记为 `UNCERTAIN` 并输出仅包含潜在胜出者的真机复核候选集（2 至 4 个策略，23 组中 14 个不确定组共需复核 41/92 个配置，候选召回率 12/14）。
 - 在 23 个策略×容量组（复用既有 92 格 RTX 4090 真机对照）上，**纯 CPU 直接推荐（零 GPU）**扫描快 `25.8` 倍（`458.4s` vs `11,838s`），将平均遗憾从默认 Always-LRU 的 `1.1650 pp` 降至 `0.4220 pp`（`-63.8%`）；若在 14 个不确定组中叠加真机复核其 41 个候选配置，回顾性风险调整平均遗憾进一步压至 **`0.0931 pp`**（`-92.0%`，最大遗憾 `1.1188 pp`，总耗时按既有运行回算仍比全扫快约 `2.02` 倍）。
 
@@ -65,15 +66,16 @@ python scripts/run_mrc_ablation.py \
 
 | 实验维度 | 报告文件 | 关键实测指标 |
 | --- | --- | --- |
+| 固定预设审计（11 套、136 格） | [reports/fixed_preset_audit.md](../reports/fixed_preset_audit.md) | 0.6B 用 `sync` 预设合计 MAE `0.7264 pp`，用默认预设 `0.9643 pp`；含 3 套未通过门禁的数据 |
 | 五层 Mattson/SHARDS 机理消融 | [reports/mrc_mechanism_ablation.md](../reports/mrc_mechanism_ablation.md) | `29.14 -> 4.61 -> 2.36 -> 0.36 pp` |
-| 主 4×5 Weka 校准矩阵（20 格） | [reports/matrix_weka_4x5_report.md](../reports/matrix_weka_4x5_report.md) | MAE `0.2731 pp`, MaxAE `2.0436 pp` |
-| 留出 4×3 Weka 零重训（12 格） | [reports/heldout_weka_4x3_report.md](../reports/heldout_weka_4x3_report.md) | MAE `0.3197 pp`, MaxAE `0.6974 pp` |
+| 主 4×5 Weka 校准矩阵（20 格） | [reports/matrix_weka_4x5_report.md](../reports/matrix_weka_4x5_report.md) | `sync` 预设 MAE `0.2731 pp`, MaxAE `2.0436 pp`（默认预设 `0.8040 / 2.3599`） |
+| 留出 4×3 Weka 零重训（12 格） | [reports/heldout_weka_4x3_report.md](../reports/heldout_weka_4x3_report.md) | `sync` 预设 MAE `0.3197 pp`, MaxAE `0.6974 pp`（默认预设 `2.1092 / 7.2648`，未通过门禁） |
 | 冻结盲测 4×3 Weka 零重训（12 格） | [reports/blind_weka_4x3_report.md](../reports/blind_weka_4x3_report.md) | MAE `0.6376 pp`, `3/3` Top-1 命中 |
 | 真实文本 SWE-bench 零样本（12 格） | [reports/swebench_text_4x3_report.md](../reports/swebench_text_4x3_report.md) | MAE `0.3513 pp`, `5/12` 格零误差 |
 | `/v1/chat/completions` 与官方 bench_serving | [reports/swebench_chat_and_upstream_bench.json](../reports/swebench_chat_and_upstream_bench.json) | `78/78` ok (`60.0123%` 精确对账), 官方基准 exit 0 |
-| 长解码 192-tok OOD（12 格） | [reports/long_decode_4x3_report.md](../reports/long_decode_4x3_report.md) | MAE `0.4308 pp`, MaxAE `1.1850 pp` |
+| 长解码 192-tok OOD（12 格） | [reports/long_decode_4x3_report.md](../reports/long_decode_4x3_report.md) | `sync` 预设 MAE `0.4308 pp`, MaxAE `1.1850 pp`（默认预设 `0.5492 / 1.1850`） |
 | 高压缩高分叉 OOD（12 格） | [reports/compaction_branch_4x3_report.md](../reports/compaction_branch_4x3_report.md) | CUDA-Event MAE `0.7257 pp` |
-| 第二模型 `Qwen3-1.7B` 与因果重评（97 格） | [reports/causal_ablation_and_reeval.md](../reports/causal_ablation_and_reeval.md) | 1.7B 主矩阵 `1.39 -> 0.7442 pp`（留出 45K 悬崖 `2.6995 pp`）；Overlap 非悬崖 `0.0463 pp` |
+| 第二模型 `Qwen3-1.7B` 与因果重评（97 格） | [reports/causal_ablation_and_reeval.md](../reports/causal_ablation_and_reeval.md) | 1.7B 主矩阵 `1.39 -> 0.7442 pp`（留出集 `2.6995 pp`，未通过门禁）；Overlap 非悬崖 `0.0463 pp` |
 | L1+L2 HiCache 分层缓存（8 格 + 微测试） | [reports/hicache_l1_l2_report.md](../reports/hicache_l1_l2_report.md) | 总 MAE `0.1916 pp`, MaxAE `0.4504 pp`, Spearman `1.0` |
 | 零阻塞 CUDA-Event 采集器 A/B（18 次） | [reports/cuda_event_collector_ab.md](../reports/cuda_event_collector_ab.md) | Overlap+CG `0` 次同步，端到端 `-0.01%`（测量波动内） |
 | 23 组策略遗憾与敏感度审计（复用 92 格） | [reports/policy_regret_and_sensitivity.md](../reports/policy_regret_and_sensitivity.md) | 纯 CPU `0.422 pp`（`-63.8%`, `25.8x`）；混合 41 候选 `0.093 pp`（`-92.0%`, 约 `2.02x`） |

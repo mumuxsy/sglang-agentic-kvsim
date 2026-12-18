@@ -16,6 +16,7 @@ from sglang_agentic_kvsim.simulator import (
     PredictorKind,
     SimulationConfig,
     run_closed_loop_simulation,
+    run_simulations,
 )
 from sglang_agentic_kvsim.simulator.predictor import fit_calibrated_latency_model
 from sglang_agentic_kvsim.trace.schema import AgenticTraceDataset, OutputReconciliationMode
@@ -175,3 +176,28 @@ def test_agents_share_a_batch(kind, tmp_path):
     assert join.completion_tokens == 0 and join.first_token_time_s is None
     assert summary.extra["predictor"]["predictions"] == 6
     assert summary.predictor_fallback_rate == 4 / 6
+
+
+def test_batch_matches_single_runs_and_reports_worker_failure():
+    dataset = workload()
+    configs = [
+        SimulationConfig(
+            model_path=MODEL,
+            max_total_tokens=capacity,
+            chunked_prefill_size=128,
+            max_running_requests=4,
+            eviction_policy=policy,
+        )
+        for capacity in (512, 1024)
+        for policy in (EvictionPolicy.LRU, EvictionPolicy.SLRU)
+    ]
+    batch = run_simulations(dataset, configs, workers=3)
+    assert [(s.max_total_tokens, s.policy) for _, s in batch] == [
+        (c.max_total_tokens, c.eviction_policy.value) for c in configs
+    ]
+    for config, (records, _) in zip(configs, batch, strict=True):
+        assert run_closed_loop_simulation(dataset, config)[0] == records
+
+    broken = configs[0].model_copy(update={"model_path": "/missing/model"})
+    with pytest.raises(RuntimeError, match="Local model path not found"):
+        run_simulations(dataset, [configs[0], broken], workers=2)

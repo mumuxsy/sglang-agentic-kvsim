@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from statistics import fmean
 from typing import Any
@@ -11,7 +10,7 @@ from sglang_agentic_kvsim.simulator import (
     EvictionPolicy,
     PredictorConfig,
     SimulationConfig,
-    run_closed_loop_simulation,
+    run_simulations,
 )
 from sglang_agentic_kvsim.trace.schema import AgenticTraceDataset
 
@@ -280,22 +279,12 @@ def recommend_policies_for_dataset(
                 )
                 jobs.append((cap, pol, scale, sim_cfg))
 
-    def _run_one(item: tuple[int, str, float, SimulationConfig]) -> tuple[int, str, float, float]:
-        cap, pol, scale, sim_cfg = item
-        _, summary = run_closed_loop_simulation(dataset, sim_cfg)
-        return cap, pol, scale, float(summary.token_weighted_hit_rate)
-
     hit_maps: dict[int, dict[str, dict[float, float]]] = {
         cap: {p: {} for p in policies} for cap in sorted_caps
     }
-    if max_workers > 1 and len(jobs) > 1:
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            for cap, pol, scale, hr in pool.map(_run_one, jobs):
-                hit_maps[cap][pol][scale] = hr
-    else:
-        for item in jobs:
-            cap, pol, scale, hr = _run_one(item)
-            hit_maps[cap][pol][scale] = hr
+    results = run_simulations(dataset, [job[3] for job in jobs], workers=max_workers)
+    for (cap, pol, scale, _), (_, summary) in zip(jobs, results, strict=True):
+        hit_maps[cap][pol][scale] = float(summary.token_weighted_hit_rate)
 
     total_runs = len(jobs)
     recs = [

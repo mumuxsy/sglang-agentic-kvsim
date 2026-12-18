@@ -13,7 +13,7 @@ from .custom_policies import (
     prepare_sglang_custom_policy_env,
 )
 from .predictor import check_artifact_compatibility
-from .runner import run_closed_loop_simulation
+from .runner import run_closed_loop_simulation, run_simulations
 
 __all__ = [
     "CUSTOM_POLICY_SPECS",
@@ -28,4 +28,5 @@ __all__ = [
     "list_custom_policies",
     "prepare_sglang_custom_policy_env",
     "run_closed_loop_simulation",
+    "run_simulations",
 ]

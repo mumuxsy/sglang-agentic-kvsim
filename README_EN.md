@@ -13,7 +13,7 @@ Multi-turn agentic trace datasets, deterministic closed-loop replayer, and pure-
 - ModelScope Dataset (393 canonical AgentX Weka traces, real-text SWE-bench OpenHands splits, and Dec-2026 live DeepSeek-Flash coding traces): https://modelscope.cn/datasets/mumu0718/sglang-agentic-kvsim-traces
 - Live Interactive Studio: https://modelscope.cn/studios/mumu0718/sglang-agentic-kvsim
 - Chinese Documentation & Full Technical Report: [README.md](README.md) | [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)
-- Verified Upstream SGLang Patches (`sgl-project/sglang@70dae2b0`): [upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)
+- Upstream SGLang patches, verified on `sgl-project/sglang` main at `70dae2b0` and `aac935ce`: [upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)
 - Pure-CPU Quickstart Notebook: [notebooks/sglang_agentic_kvsim_quickstart.ipynb](notebooks/sglang_agentic_kvsim_quickstart.ipynb)
 
 ---
@@ -83,6 +83,26 @@ kvsim diagnose --server-records /path/to/server/records.jsonl --sim-records /pat
 
 All live benchmarks were executed on a single RTX 4090 Laptop GPU (16 GiB) with SGLang `1.0.0`, using strictly disjoint trace-index train/eval splits ([reports/dataset_manifest.json](reports/dataset_manifest.json)).
 
+### Fixed-Preset Results
+
+Predicting a new trace means committing to one latency profile in advance, so we take 11 standard policy/capacity matrices (136 cells) and run each preset on every one of them it applies to, without switching profiles between suites. Errors use the first live run of each cell. The gate is MAE ≤ 2 pp with no cell above 5 pp.
+
+| Fixed Preset | Server Mode | Suites / Cells | MAE (pp) | MaxAE (pp) | Cells ≤ 1 pp | Suites Passing Gate |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `qwen3-0.6b-rtx4090-sync` | 0.6B, overlap off | 6 / 80 | **0.4525** | 2.8230 | 68/80 | 6/6 |
+| `qwen3-0.6b-rtx4090` (default) | 0.6B, overlap off | 6 / 80 | **0.8569** | 7.2648 | 57/80 | 5/6 |
+| `qwen3-0.6b-rtx4090-overlap-cg` | 0.6B, overlap + CUDA Graph | 1 / 12 | **1.3930** | 7.2721 | 8/12 | 0/1 |
+| `qwen3-1.7b-rtx4090` | 1.7B, overlap off | 2 / 24 | **1.7218** | 5.6593 | 12/24 | 1/2 |
+| `qwen3.5-4b-rtx4090` | Qwen3.5-4B hybrid attention | 2 / 20 | **0.2272** | 0.7883 | 20/20 | 2/2 |
+
+Across all 136 cells, MAE is `0.7264 pp` with the 0.6B `sync` preset and `0.9643 pp` with the 0.6B default. HiCache, custom policies, page/chunk sizes, checkpoint isolation and cross-config checks are not part of this table; see the next section. Per-cell values are in [reports/fixed_preset_audit.json](reports/fixed_preset_audit.json).
+
+- The gap between the two 0.6B presets comes from the primary matrix and the held-out suite, whose first-version live results we had already seen when the `sync` profile was finalized; the ground truth used here was collected afterwards. On the four suites added later, the two presets are nearly tied (`sync` 0.56 pp, default 0.57 pp). Prefer `sync` when overlap is off, but do not expect the primary-matrix margin to carry over to new traces.
+- The overlap suite fails at 45K, where the live server itself varies by up to 5.35 pp across three runs. That range covers the `lru` and `priority` errors, but the `slru` and `tlru` predictions are still about 2 pp above the highest live run. The 1.7B held-out suite misses at both 45K and 65K, and live variation explains only part of that. The default preset overestimates all four policies by 3.6–7.3 pp on held-out 65K, where the server was run once.
+- All accuracy numbers apply to SGLang `1.0.0`. The simulator also runs on main at `aac935ce`: 24/24 cells of the 0.6B held-out suite (overlap off and on) are bit-identical, while 4/12 cells of the 1.7B matrix and 9/12 cells of the Qwen3.5-4B matrix differ by up to 2.14 pp. The differences come from the SGLang package itself, not from `sglang-simulator`. Admission and hybrid-checkpoint code changed after 1.0.0 and is a likely cause that we have not isolated. Main has not been compared with a live server.
+
+### Per-Suite Details
+
 | Verification Suite | Model & Preset (`gap=0`) | Cells | MAE (pp) | MaxAE (pp) | Highlights |
 | --- | --- | ---: | ---: | ---: | --- |
 | **`Qwen3.5-4B` Hybrid × Live DeepSeek-Flash** | `Qwen3.5-4B`, `qwen3.5-4b-rtx4090` (zero retrain) | 8 | **0.1239** | **0.3078** | Dec-2026 live coding-agent corpus (serial baseline `71.53 pp`) |
@@ -92,19 +112,19 @@ All live benchmarks were executed on a single RTX 4090 Laptop GPU (16 GiB) with 
 | **Multi-Page (1/16/64) & Multi-Chunk (1K–4K)** | `Qwen3-0.6B`, `event` (zero retrain) | 10 | **0.2773** | **0.9190** | 5 configs × 2 policies (`0.3086 pp` on 8 non-calib cells, `0` failed) |
 | **`Qwen3.5-4B` Hybrid Attention (Weka 4×3)** | `Qwen3.5-4B`, `qwen3.5-4b-rtx4090` | 12 | **0.2961** | **0.7883** | `7/12` exact `0.0000 pp` (serial baseline `62.65 pp`) |
 | **`Qwen3.5-4B` Checkpoint & Mamba Isolation** | `Qwen3.5-4B`, `qwen3.5-4b-rtx4090` (zero retrain) | 8 | **0.3178** | **0.9094** | `3/8` exact; 45K single-factor L2→L3 `+20.56/+25.58 pp` (E2E `-27.8/-28.9%`); 60K joint L2(m96)→L3(m64) `+29.62 pp`; 60K m32→m64 `+4.45 pp` (eff. conc. `8→16`) |
-| **Zero-Retraining Held-out Weka** | `Qwen3-0.6B`, `sync` (`event`: `2.1092`) | 12 | **0.3197** | **0.6974** | `3/3` near-optimal (`event` 65K cliff flagged `UNCERTAIN`) |
+| **Zero-Retraining Held-out Weka** | `Qwen3-0.6B`, `sync` (`event`: `2.1092`) | 12 | **0.3197** | **0.6974** | `3/3` near-optimal (`event` MaxAE `7.2648`, fails the gate) |
 | **Real-Text SWE-bench OpenHands (Zero-Shot)** | `Qwen3-0.6B`, `event` (zero retrain) | 12 | **0.3513** | **1.7846** | `5/12` exact, `3/3` top-1 match (`priority`), `/v1/chat` & `bench_serving` verified |
 | **Long-Decode (192 tok) & Compaction OOD** | `Qwen3-0.6B`, `sync` / `event` (zero retrain) | 24 | **0.43–0.73** | **1.19–2.56** | Zero-retrain transfer across 6× decode length and 20.8% rollbacks |
 | **Frozen Blind Weka (24% rollbacks)** | `Qwen3-0.6B`, `event` (zero retrain) | 12 | **0.6376** | **1.4630** | `3/3` top-1 match (`slru`, `0.00 pp` regret) |
 | **Second Model (`Qwen3-1.7B`, CUDA-Event)** | `Qwen3-1.7B`, `event` | 12 | **0.7442** | **2.5205** | Halved error vs sync collector (`1.3939 pp`) |
 | **Default Overlap + CUDA Graph (Non-Cliff)** | `Qwen3-0.6B`, `overlap-cg` | 8 | **0.0463** | **0.1889** | `6/8` exact `0.0000 pp`; async CUDA-Event collector adds `0` sync calls (`-0.01%` wall diff) |
-| **Known Cliff Counterexamples (Disclosed)** | `overlap-cg` 12c / `1.7B` held-out 12c | 24 | 1.39 / 2.70 | 7.27 / 7.27 | Live GPU itself swings `3.22–6.12 pp` at 45K; flagged `UNCERTAIN` by `kvsim recommend` |
+| **Suites Failing the Gate** | `overlap-cg` 12c / `1.7B` held-out 12c | 24 | 1.39 / 2.70 | 7.27 / 5.66 | 45K is flagged `UNCERTAIN` by `kvsim recommend` (live `lru`/`slru`/`priority` runs vary by up to 6.12 pp); 1.7B at 65K overestimates by 1.9–3.1 pp and is not flagged |
 
 ---
 
 ## Upstream SGLang Contributions (`upstream_prs/`)
 
-Four minimal, standalone patches verified with `git apply --check`, combined stack apply, and CPU tests against `sgl-project/sglang@70dae2b0` ([upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)):
+Four minimal, standalone patches verified with `git apply --check`, combined stack apply, and CPU tests against `sgl-project/sglang` main at `70dae2b0` and `aac935ce` ([upstream_prs/PATCH_VERIFICATION.md](upstream_prs/PATCH_VERIFICATION.md)):
 
 1. `01_bench_serving_agentic_trace.patch`: Preserves per-turn metadata (`output_tokens`, `arrival_time_s`, `session_id`, `priority`) and adds `extract_turn_schedule` in `agentic_trace.py`.
 2. `02_hisim_closed_loop_dispatcher.patch`: Adds subagent DAG `ClosedLoopDispatcher` with cycle detection and single-step async-turnaround causality guard to `sglang-simulator`.

@@ -26,6 +26,18 @@ def _verify_reports_and_docs(repo: Path, errors: list[str]) -> None:
     pg = json.loads((rdir / "page_and_chunk_generalization.json").read_text(encoding="utf-8"))
     cp = json.loads((rdir / "custom_policy_prototyping.json").read_text(encoding="utf-8"))
 
+    audit = json.loads((rdir / "fixed_preset_audit.json").read_text(encoding="utf-8"))
+    for preset, declared in audit["by_preset"].items():
+        cells = [c for s in audit["suites"] if s["preset"] == preset for c in s["cells"]]
+        cell_errors = [abs(c["sim_hit_pct"] - c["server_hit_pct"][0]) for c in cells]
+        if (
+            len(cell_errors) != declared["num_cells"]
+            or abs(fmean(cell_errors) - declared["mae_pp"]) > 1e-9
+            or abs(max(cell_errors) - declared["max_ae_pp"]) > 1e-9
+            or sum(e <= 1.0 for e in cell_errors) != declared["cells_within_1pp"]
+        ):
+            errors.append(f"fixed_preset_audit summary does not match its cells for {preset}")
+
     iso_cells = q35_iso.get("cells", [])
     iso_mae = fmean(float(c["abs_err_pp"]) for c in iso_cells)
     if (
@@ -162,6 +174,18 @@ def _verify_reports_and_docs(repo: Path, errors: list[str]) -> None:
         ("docs/figures/fig3_generalization_matrix.svg", fig3, "4/12 agg-zero / 2 req"),
         ("docs/figures/fig3_generalization_matrix.svg", fig3, "level 2 vs 3"),
     ]
+    for declared in audit["by_preset"].values():
+        row = f"**{declared['mae_pp']:.4f}** | {declared['max_ae_pp']:.4f} | {declared['cells_within_1pp']}/{declared['num_cells']}"
+        expected_tokens += [("README.md", readme, row), ("README_EN.md", readme_en, row)]
+    for declared in audit["overall_by_eager_preset"].values():
+        expected_tokens += [
+            (fname, content, f"{declared['mae_pp']:.4f} pp")
+            for fname, content in (
+                ("README.md", readme),
+                ("README_EN.md", readme_en),
+                ("docs/TECHNICAL_REPORT.md", tech),
+            )
+        ]
     for fname, content, token in expected_tokens:
         if token not in content:
             errors.append(f"Expected verified metric {token!r} missing from {fname}")
@@ -179,6 +203,7 @@ def _verify_reports_and_docs(repo: Path, errors: list[str]) -> None:
                 "189 个策略",
                 "64 以上趋于饱和",
                 "24.6x",
+                "7.2747",
             ],
         ),
         (

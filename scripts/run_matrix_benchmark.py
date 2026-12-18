@@ -112,7 +112,7 @@ def _stop_server(proc: subprocess.Popen[bytes]) -> None:
             proc.wait()
 
 
-def _load_saved_run(run_dir: Path) -> tuple[list[RequestExecutionRecord], RunSummary]:
+def load_saved_run(run_dir: Path) -> tuple[list[RequestExecutionRecord], RunSummary]:
     summary = RunSummary.model_validate_json((run_dir / "summary.json").read_text(encoding="utf-8"))
     records = [
         RequestExecutionRecord.model_validate_json(line)
@@ -233,7 +233,7 @@ def _run_server_cell(
     return primary_records, primary_summary, repeat_summaries
 
 
-def _sim_config_from_server(
+def sim_config_from_server(
     *,
     sim_model_path: str,
     server_summary: RunSummary,
@@ -327,12 +327,12 @@ def main() -> int:
 
             server_dir = cell_dir / "server"
             if args.skip_existing and (server_dir / "summary.json").is_file():
-                srv_records, srv_summary = _load_saved_run(server_dir)
+                srv_records, srv_summary = load_saved_run(server_dir)
                 rep_summaries = [srv_summary]
                 for idx in range(1, want_repeats):
                     rdir = cell_dir / f"server_repeat_{idx}"
                     if (rdir / "summary.json").is_file():
-                        _, rs = _load_saved_run(rdir)
+                        _, rs = load_saved_run(rdir)
                         rep_summaries.append(rs)
             else:
                 srv_records, srv_summary, rep_summaries = _run_server_cell(
@@ -369,9 +369,9 @@ def main() -> int:
 
             cal_dir = cell_dir / sim_dir_name
             if args.skip_existing and (cal_dir / "summary.json").is_file():
-                cal_records, cal_summary = _load_saved_run(cal_dir)
+                cal_records, cal_summary = load_saved_run(cal_dir)
             else:
-                cal_cfg = _sim_config_from_server(
+                cal_cfg = sim_config_from_server(
                     sim_model_path=sim_model,
                     server_summary=srv_summary,
                     send_priority=spec["send_priority"],
@@ -399,9 +399,9 @@ def main() -> int:
             if args.run_ablations:
                 lin_dir = cell_dir / "sim_linear"
                 if args.skip_existing and (lin_dir / "summary.json").is_file():
-                    _, lin_summary = _load_saved_run(lin_dir)
+                    _, lin_summary = load_saved_run(lin_dir)
                 else:
-                    lin_cfg = _sim_config_from_server(
+                    lin_cfg = sim_config_from_server(
                         sim_model_path=sim_model,
                         server_summary=srv_summary,
                         send_priority=spec["send_priority"],
@@ -418,7 +418,7 @@ def main() -> int:
                 if serial_summary_for_cap is None:
                     serial_dir = out_root / f"serial_baseline_cap_{eff_cap}"
                     if args.skip_existing and (serial_dir / "summary.json").is_file():
-                        _, serial_summary_for_cap = _load_saved_run(serial_dir)
+                        _, serial_summary_for_cap = load_saved_run(serial_dir)
                     else:
                         s_recs, serial_summary_for_cap = run_naive_serial_lru_baseline(
                             dataset, max_total_tokens=eff_cap, page_size=args.page_size

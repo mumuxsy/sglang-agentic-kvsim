@@ -2,6 +2,13 @@
 
 All notable changes to `sglang-agentic-kvsim` are documented in this file.
 
+## Unreleased
+
+- Added a fixed-preset audit (`scripts/run_fixed_preset_audit.py`, `reports/fixed_preset_audit.*`) that scores each preset on every applicable suite among 11 standard policy/capacity matrices (136 cells) without switching profiles between suites, including the suites that fail the gate.
+- Added `run_simulations` for batch CPU simulation. `kvsim recommend` now preloads SGLang once and forks per configuration, reducing 36 held-out simulations with 8 workers from 74.5–94.7 s to 23.3–25.0 s with identical hit rates. `wall_time_s` now measures the simulation itself and no longer includes process startup and imports.
+- Restored compatibility with upstream SGLang main (`aac935ce`), where the scheduling policy module was moved and the sampler gained a new argument.
+- Corrected the `Qwen3-1.7B` held-out MaxAE in both READMEs from 7.2747 pp to 5.6593 pp, matching the archived report.
+
 ## 0.1.0
 
 ### Trace Pipeline & Datasets

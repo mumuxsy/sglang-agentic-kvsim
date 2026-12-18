@@ -139,8 +139,7 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
 
     import torch
     from sglang.srt.managers.io_struct import TokenizedGenerateReqInput
-    from sglang.srt.managers.schedule_policy import PrefillAdder
-    from sglang.srt.managers.scheduler import Scheduler
+    from sglang.srt.managers.scheduler import PrefillAdder, Scheduler
     from sglang.srt.managers.scheduler_components.ipc_channels import SchedulerIpcChannels
     from sglang.srt.managers.scheduler_components.request_receiver import SchedulerRequestReceiver
     from sglang.srt.mem_cache.unified_radix_cache import UnifiedRadixCache
@@ -247,7 +246,7 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
                 pending += 1
         return pending
 
-    def sample(self, logits, forward_batch):
+    def sample(self, logits, forward_batch, **_):
         tokens = [
             dispatcher.expected_output_token(
                 req.rid, len(req.output_ids) + _in_flight_tokens(req.rid)

@@ -12,6 +12,8 @@ All four patch bundles in this directory were generated and verified cleanly aga
 | `04_hisim_hybrid_mamba_pool_sizing.patch` | `tools/sglang-simulator/.../simulation/sglang/model_runner.py` (auto-size `max_mamba_cache_size` in token-constrained CPU HiSim for hybrid linear+full models such as `Qwen3.5`) | PASS (`70dae2b0`) | `tools/sglang-simulator/test/test_hybrid_mamba_pool_sizing.py` (2 passed) + live E2E `Qwen3.5-4B` CPU HiSim with `max_mamba_cache_size=None` (`0` failed turns) |
 | **Combined Stack (01 + 02 + 03 + 04)** | All four targets applied together | PASS (`70dae2b0`) | Combined HiSim CPU suite (`7 passed`) |
 
+Re-verified on `origin/main` at `aac935ce` (2026-12-18): all four patches pass `git apply --check`, apply as a combined stack, and pass the same 8 CPU tests.
+
 Scope note: Verification above covers clean `git apply --check`, `git apply`, CPU unit tests, and an end-to-end weight-free `Qwen3.5-4B` CPU simulation (`max_mamba_cache_size=None`) on `origin/main@70dae2b0`. Live RTX 4090 GPU experiments in `reports/` were executed with this repository's standalone modules (`src/sglang_agentic_kvsim/simulator/{hisim_hooks,async_collector}.py`).
 
 ## Reproducible Verification Commands
