@@ -8,7 +8,7 @@ from .divergence import (
     compute_miss_attribution,
     locate_first_divergence,
 )
-from .html_report import render_recommendation_html
+from .html_report import render_demo_html, render_recommendation_html
 from .metrics import (
     MatrixCellResult,
     MatrixEvaluationReport,
@@ -75,6 +75,7 @@ __all__ = [
     "evaluate_policy_regret",
     "locate_first_divergence",
     "recommend_policies_for_dataset",
+    "render_demo_html",
     "render_markdown_report",
     "render_recommendation_html",
     "render_recommendation_markdown",

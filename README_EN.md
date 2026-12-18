@@ -39,14 +39,14 @@ Classic stack-distance MRC (Mattson) and SHARDS spatial sampling achieve sub-1 p
 
 ## 30-Second Quickstart
 
-The core wheel is pure Python (~667 KiB) with 6 bundled model/hardware presets (`qwen3-0.6b-rtx4090`, `qwen3-0.6b-rtx4090-sync`, `qwen3-0.6b-rtx4090-overlap-cg`, `qwen3-1.7b-rtx4090`, `qwen3.5-4b-rtx4090`, `qwen3-256k-cpu`) and 4 bundled sample traces (`sample:weka-mini`, `sample:swebench-mini`, `sample:deepseek-flash-mini`, `sample:synthetic`). After installation it runs from any directory with no repository clone required.
+The core wheel is pure Python (< 700 KiB) with 6 bundled model/hardware presets (`qwen3-0.6b-rtx4090`, `qwen3-0.6b-rtx4090-sync`, `qwen3-0.6b-rtx4090-overlap-cg`, `qwen3-1.7b-rtx4090`, `qwen3.5-4b-rtx4090`, `qwen3-256k-cpu`) and 4 bundled sample traces (`sample:weka-mini`, `sample:swebench-mini`, `sample:deepseek-flash-mini`, `sample:synthetic`). After installation it runs from any directory with no repository clone required.
 
 ```bash
 pip install git+https://github.com/mumuxsy/sglang-agentic-kvsim.git
 
 kvsim doctor
 kvsim presets
-kvsim demo --no-hisim
+kvsim demo --no-hisim --html-report /tmp/kvsim_demo.html
 kvsim stats --dataset sample:swebench-mini
 ```
 

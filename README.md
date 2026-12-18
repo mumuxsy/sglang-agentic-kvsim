@@ -46,7 +46,7 @@
 
 ## 30 秒零门槛上手
 
-核心包采用轻量纯 Python 打包（实测构建后的 wheel 约 667 KiB，不足 700 KB），内置了 6 套常用模型与硬件预设（`qwen3-0.6b-rtx4090`、`qwen3-0.6b-rtx4090-sync`、`qwen3-0.6b-rtx4090-overlap-cg`、`qwen3-1.7b-rtx4090`、`qwen3.5-4b-rtx4090`、`qwen3-256k-cpu`）以及 4 份微型样例轨迹（`sample:weka-mini`、`sample:swebench-mini`、`sample:deepseek-flash-mini`、`sample:synthetic`）。安装完成后，在任意目录都能直接运行，不需要克隆仓库或手工指定配置文件路径。
+核心包采用轻量纯 Python 打包（构建后的 wheel 体积不到 700 KiB），内置了 6 套常用模型与硬件预设（`qwen3-0.6b-rtx4090`、`qwen3-0.6b-rtx4090-sync`、`qwen3-0.6b-rtx4090-overlap-cg`、`qwen3-1.7b-rtx4090`、`qwen3.5-4b-rtx4090`、`qwen3-256k-cpu`）以及 4 份微型样例轨迹（`sample:weka-mini`、`sample:swebench-mini`、`sample:deepseek-flash-mini`、`sample:synthetic`）。安装完成后，在任意目录都能直接运行，不需要克隆仓库或手工指定配置文件路径。
 
 ### 官方留出评测 3 步最短复现路径
 
@@ -77,7 +77,7 @@ pip install git+https://github.com/mumuxsy/sglang-agentic-kvsim.git
 
 kvsim doctor
 kvsim presets
-kvsim demo --no-hisim
+kvsim demo --no-hisim --html-report /tmp/kvsim_demo.html
 kvsim stats --dataset sample:swebench-mini
 ```
 
@@ -130,7 +130,7 @@ kvsim recommend \
 ### 3. 在自己的真实 GPU 与业务日志上使用
 
 ```bash
-# 把标准追加式 OpenAI / LMCache / SWE-bench 文本对话日志转为规范化多轮轨迹（需 pip install ".[text]"）
+# 把 OpenAI/SGLang 代理日志、Anthropic Messages API、ShareGPT 或 SWE-bench 文本对话转为规范化轨迹（需 pip install ".[text]"）
 # 注：非严格追加的历史改写与截断轮次会自动清除不一致的 chat messages，保证 /generate 与仿真 token 序列一致
 kvsim convert-text-traces \
   --input /path/to/chat_traces.jsonl \

@@ -599,3 +599,230 @@ def test_cli_typo_suggestions_and_loader_edge_cases(
     )
     with pytest.raises(ValueError, match="sessions"):
         load_dataset(dup_sessions)
+
+
+def test_demo_html_report_proxy_anthropic_sharegpt_and_missing_model_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from sglang_agentic_kvsim.simulator import SimulationConfig
+    from sglang_agentic_kvsim.simulator.hisim_hooks import run_hisim
+
+    demo_html = tmp_path / "demo.html"
+    rc = cli_main(
+        [
+            "demo",
+            "--dataset",
+            "sample:weka-mini",
+            "--preset",
+            "qwen3.5-4b-rtx4090",
+            "--capacities",
+            "8192,16384",
+            "--no-hisim",
+            "--html-report",
+            str(demo_html),
+        ]
+    )
+    assert rc == 0
+    html_text = demo_html.read_text(encoding="utf-8")
+    assert "<!DOCTYPE html>" in html_text
+    assert "<svg " in html_text
+    assert "sample:weka-mini" in html_text
+    assert "--preset qwen3.5-4b-rtx4090" in html_text
+    assert "--capacities 8192,16384" in html_text
+    assert "Zero-GPU Offline Preview" in html_text
+
+    seen_message_lists: list[list[dict]] = []
+
+    class _RecordingTokenizer:
+        @classmethod
+        def from_pretrained(cls, _path: str) -> _RecordingTokenizer:
+            return cls()
+
+        def apply_chat_template(self, messages, tokenize=True, add_generation_prompt=True):
+            seen_message_lists.append(messages)
+            return list(range(1, 1 + 6 * len(messages)))
+
+    fake_transformers = types.ModuleType("transformers")
+    fake_transformers.AutoTokenizer = _RecordingTokenizer
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+
+    multi_fmt = tmp_path / "multi_format.jsonl"
+    rows = [
+        {
+            "session_id": 0,
+            "request": {
+                "model": "Qwen3-32B",
+                "system": "sys",
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "check cache"},
+                    {"role": "assistant", "content": "prefix"},
+                ],
+            },
+            "output_length": None,
+            "response": {"usage": {"completion_tokens": 42}},
+        },
+        {
+            "session_id": 0,
+            "request": {
+                "model": "Qwen3-32B",
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "check cache"},
+                    {"role": "assistant", "content": "done"},
+                    {"role": "user", "content": "zero out"},
+                ],
+            },
+            "response": {"usage": {"completion_tokens": 0}},
+        },
+        {
+            "session_id": "anthropic_s1",
+            "system": [{"type": "text", "text": "You are a coding agent."}],
+            "messages": [
+                {"role": "user", "content": [{"type": "text", "text": "inspect bug"}]},
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "text", "text": "reading"},
+                        {"type": "tool_use", "id": "tu_a", "name": "read_a", "input": {"path": "a.py"}},
+                        {"type": "tool_use", "id": "tu_b", "name": "read_b", "input": {"path": "b.py"}},
+                    ],
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "tool_result", "tool_use_id": "tu_b", "content": "res_b"},
+                        {"type": "tool_result", "tool_use_id": "tu_a", "content": "res_a"},
+                        {"type": "text", "text": "follow up"},
+                    ],
+                },
+                {"role": "assistant", "content": [{"type": "text", "text": "fixed"}]},
+            ],
+        },
+        {
+            "id": "sharegpt_s1",
+            "conversations": [
+                {"from": "human", "value": "hello"},
+                {"from": "gpt", "value": "hi"},
+                {"from": "human", "value": "next"},
+                {"from": "gpt", "value": "ok"},
+            ],
+        },
+    ]
+    multi_fmt.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    ds, stats = convert_text_traces_to_dataset(
+        multi_fmt,
+        TextTraceConversionOptions(
+            dataset_name="multi_fmt_unit",
+            tokenizer_path="fake-tok",
+            max_context_tokens=512,
+        ),
+    )
+    assert stats["sessions_kept"] == 3
+    assert stats["turns_kept"] == 6
+    by_sid = {s.session_id: s for s in ds.sessions}
+    assert "0" in by_sid and len(by_sid["0"].turns) == 2
+    assert by_sid["0"].turns[0].output_len == 42
+    assert by_sid["0"].turns[0].model == "Qwen3-32B"
+    assert by_sid["0"].turns[1].output_len == 1
+    assert [m["role"] for m in seen_message_lists[0]] == ["system", "user", "assistant"]
+    assert len(by_sid["anthropic_s1"].turns) == 2
+    anth_t2 = seen_message_lists[3]
+    assert [m["role"] for m in anth_t2] == ["system", "user", "assistant", "tool", "tool", "user"]
+    assert [m["tool_call_id"] for m in anth_t2 if m["role"] == "tool"] == ["tu_b", "tu_a"]
+    assert anth_t2[-1]["content"] == "follow up"
+    assert len(by_sid["sharegpt_s1"].turns) == 2
+
+    single_sg_json = tmp_path / "single_sharegpt.json"
+    single_sg_json.write_text(
+        json.dumps(
+            {
+                "id": 0,
+                "conversations": [
+                    {"from": "human", "value": "q1"},
+                    {"from": "gpt", "value": "a1"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    ds_sg, stats_sg = convert_text_traces_to_dataset(
+        single_sg_json,
+        TextTraceConversionOptions(dataset_name="single_sg", tokenizer_path="fake-tok"),
+    )
+    assert stats_sg["sessions_kept"] == 1
+    assert ds_sg.sessions[0].session_id == "0"
+
+    broken_txt = tmp_path / "broken_text.jsonl"
+    broken_txt.write_text('{"session_id": "a"}\n{bad json\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="broken_text.jsonl:2"):
+        convert_text_traces_to_dataset(
+            broken_txt,
+            TextTraceConversionOptions(dataset_name="bad", tokenizer_path="fake-tok"),
+        )
+
+    non_dict_jsonl = tmp_path / "non_dict.jsonl"
+    non_dict_jsonl.write_text('{"session_id": "a"}\n[]\n', encoding="utf-8")
+    rc_bad_type = cli_main(
+        [
+            "convert-text-traces",
+            "--input",
+            str(non_dict_jsonl),
+            "--output",
+            str(tmp_path / "out.jsonl.gz"),
+            "--dataset-name",
+            "bad_type",
+            "--tokenizer-path",
+            "fake-tok",
+        ]
+    )
+    assert rc_bad_type == 2
+    assert "non_dict.jsonl:2" in capsys.readouterr().err
+
+    bad_schema_ds = tmp_path / "bad_schema.json"
+    bad_schema_ds.write_text(
+        json.dumps(
+            {
+                "metadata": {"dataset_name": "bad"},
+                "sessions": [{"session_id": "s1", "turns": [{"turn_id": "t0", "turn_index": 0}]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    rc_schema = cli_main(["stats", "--dataset", str(bad_schema_ds)])
+    assert rc_schema == 2
+    err_schema = capsys.readouterr().err
+    assert "bad_schema.json" in err_schema
+    assert "sessions.0.trace_id: Field required" in err_schema
+    assert "input_value" not in err_schema
+    assert len(err_schema.strip().splitlines()) == 1
+
+    empty_req_conv = tmp_path / "empty_req_conv.jsonl"
+    empty_req_conv.write_text(
+        json.dumps(
+            {
+                "session_id": "conv_empty_req",
+                "request": {},
+                "messages": [
+                    {"role": "user", "content": "q1"},
+                    {"role": "assistant", "content": "a1"},
+                    {"role": "user", "content": "q2"},
+                    {"role": "assistant", "content": "a2"},
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    ds_er, stats_er = convert_text_traces_to_dataset(
+        empty_req_conv,
+        TextTraceConversionOptions(dataset_name="empty_req", tokenizer_path="fake-tok"),
+    )
+    assert stats_er["turns_kept"] == 2 and len(ds_er.sessions[0].turns) == 2
+
+    missing_cfg = SimulationConfig(
+        model_path="./definitely/missing/local_model_dir",
+        max_total_tokens=4096,
+    )
+    with pytest.raises(FileNotFoundError, match="--preset"):
+        run_hisim(ds, missing_cfg)

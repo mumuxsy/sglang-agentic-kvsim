@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from array import array
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from sglang_agentic_kvsim.replay.records import EffectiveServerConfig, RequestExecutionRecord
 from sglang_agentic_kvsim.trace.schema import AgenticTraceDataset
@@ -121,6 +122,17 @@ def _server_args(config: SimulationConfig):
 
 
 def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
+    raw_mp = config.model_path.strip()
+    looks_local = (
+        raw_mp.startswith(("/", "./", "../", "~"))
+        or "\\" in raw_mp
+        or raw_mp.count("/") > 1
+    )
+    if looks_local and not Path(raw_mp).expanduser().exists():
+        raise FileNotFoundError(
+            f"Local model path not found: {config.model_path!r}. "
+            "Use --preset <name> (see `kvsim presets`) or pass an existing directory / HuggingFace 'org/model' ID."
+        )
     from sglang_simulator.simulation.sglang.hook_bootstrap import install_simulator_runtime_hooks
 
     install_simulator_runtime_hooks()

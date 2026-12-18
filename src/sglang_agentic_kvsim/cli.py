@@ -20,6 +20,7 @@ from sglang_agentic_kvsim.evaluation import (
     evaluate_matrix,
     locate_first_divergence,
     recommend_policies_for_dataset,
+    render_demo_html,
     render_markdown_report,
     render_recommendation_html,
     render_recommendation_markdown,
@@ -328,32 +329,63 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             f"{sh.hit_rate * 100:>13.2f}% | {(sh.hit_rate - ex.hit_rate) * 100:>+9.2f}"
         )
     doc = run_environment_doctor()
+    rec = None
+    preset: dict = {}
     if args.no_hisim or not doc["hisim_ready"]:
         if not args.no_hisim:
             print("\nHiSim runtime not installed in this environment; skipped closed-loop policy sweep.")
             print("Run `kvsim doctor` for installation guidance.")
-        return 0
-    preset = resolve_preset(args.preset)
-    print(f"\n--- Pure-CPU Closed-Loop Policy Recommendation ({preset['name']}) ---")
-    rec = recommend_policies_for_dataset(
-        dataset,
-        model_path=preset["model_path"],
-        capacities=caps[:2],
-        predictor=PredictorConfig(
-            kind=PredictorKind(preset["predictor_kind"]),
-            artifact_path=preset["predictor_artifact"],
-        ),
-        perturbation_scales=(0.95, 1.0, 1.05),
-        page_size=preset["page_size"],
-        chunked_prefill_size=preset["chunked_prefill_size"],
-        max_running_requests=preset.get("max_running_requests", 64),
-        disable_overlap_schedule=not preset["enable_overlap_schedule"],
-        max_mamba_cache_size=preset.get("max_mamba_cache_size"),
-        mamba_ssm_dtype=preset.get("mamba_ssm_dtype"),
-        mamba_track_interval=preset.get("mamba_track_interval"),
-        max_workers=args.workers,
-    )
-    print(render_recommendation_markdown(rec))
+    else:
+        preset = resolve_preset(args.preset)
+        print(f"\n--- Pure-CPU Closed-Loop Policy Recommendation ({preset['name']}) ---")
+        rec = recommend_policies_for_dataset(
+            dataset,
+            model_path=preset["model_path"],
+            capacities=caps[:2],
+            predictor=PredictorConfig(
+                kind=PredictorKind(preset["predictor_kind"]),
+                artifact_path=preset["predictor_artifact"],
+            ),
+            perturbation_scales=(0.95, 1.0, 1.05),
+            page_size=preset["page_size"],
+            chunked_prefill_size=preset["chunked_prefill_size"],
+            max_running_requests=preset.get("max_running_requests", 64),
+            disable_overlap_schedule=not preset["enable_overlap_schedule"],
+            max_mamba_cache_size=preset.get("max_mamba_cache_size"),
+            mamba_ssm_dtype=preset.get("mamba_ssm_dtype"),
+            mamba_track_interval=preset.get("mamba_track_interval"),
+            max_workers=args.workers,
+        )
+        print(render_recommendation_markdown(rec))
+    if args.html_report:
+        html_path = Path(args.html_report)
+        html_path.parent.mkdir(parents=True, exist_ok=True)
+        html_path.write_text(
+            render_demo_html(
+                dataset.metadata.dataset_name,
+                stats,
+                exact,
+                shards,
+                dataset_ref=args.dataset,
+                preset_name=args.preset,
+                recommendation=rec,
+                launch_context=(
+                    {
+                        "model_path": preset.get("model_path"),
+                        "public_model_id": preset.get("public_model_id"),
+                        "page_size": preset.get("page_size", 16),
+                        "chunked_prefill_size": preset.get("chunked_prefill_size"),
+                        "max_running_requests": preset.get("max_running_requests"),
+                        "max_mamba_cache_size": preset.get("max_mamba_cache_size"),
+                        "mamba_ssm_dtype": preset.get("mamba_ssm_dtype"),
+                    }
+                    if preset
+                    else None
+                ),
+            ),
+            encoding="utf-8",
+        )
+        print(f"Wrote standalone offline HTML report to {html_path}")
     return 0
 
 
@@ -638,6 +670,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_demo.add_argument("--capacities", nargs="+", default=["28672", "45056", "65536"])
     p_demo.add_argument("--workers", "--max-workers", dest="workers", type=int, default=4)
     p_demo.add_argument("--no-hisim", action="store_true")
+    p_demo.add_argument("--html-report", default=None)
     p_demo.set_defaults(func=_cmd_demo)
 
     p_conv = sub.add_parser("convert-weka", help="Convert AgentX Weka JSONL into canonical trace")
@@ -874,9 +907,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             hint = 'Run `pip install "sglang-agentic-kvsim[modelscope]"` for ms:// datasets.'
         print(f"Error: missing optional dependency ({mod}). {hint}", file=sys.stderr)
         return 2
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
         if debug:
             raise
+        val_err = exc if (hasattr(exc, "errors") and callable(exc.errors)) else None
+        prefix = ""
+        if val_err is None and hasattr(exc.__cause__, "errors") and callable(exc.__cause__.errors):
+            val_err = exc.__cause__
+            first_line = str(exc).splitlines()[0]
+            prefix = first_line.split(": ", 1)[0] + ": " if ": " in first_line else ""
+        if val_err is not None:
+            errs = val_err.errors()
+            if errs and isinstance(errs[0], dict) and errs[0].get("msg"):
+                loc = ".".join(str(part) for part in (errs[0].get("loc") or ()))
+                msg = str(errs[0]["msg"]).removeprefix("Value error, ")
+                formatted = f"{loc}: {msg}" if loc else msg
+                print(f"Error: {prefix}{formatted}", file=sys.stderr)
+                return 2
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 

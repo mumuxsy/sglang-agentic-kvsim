@@ -22,7 +22,8 @@ fi
   "$TMP_VENV/bin/kvsim" --version >/dev/null
   "$TMP_VENV/bin/kvsim" doctor >/dev/null
   "$TMP_VENV/bin/kvsim" presets >/dev/null
-  "$TMP_VENV/bin/kvsim" demo --no-hisim >/dev/null
+  "$TMP_VENV/bin/kvsim" demo --no-hisim --html-report "$TMP_VENV/demo.html" >/dev/null
+  test -s "$TMP_VENV/demo.html"
   "$TMP_VENV/bin/kvsim" stats --dataset sample:weka-mini >/dev/null
   "$TMP_VENV/bin/kvsim" stats --dataset sample:swebench-mini >/dev/null
   "$TMP_VENV/bin/kvsim" stats --dataset sample:deepseek-flash-mini >/dev/null

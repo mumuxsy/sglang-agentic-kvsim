@@ -39,7 +39,67 @@ class TextTraceConversionOptions:
     keep_messages: bool = True
 
 
-def _parse_messages(raw: Any) -> list[dict[str, Any]]:
+_ROLE_ALIASES = {
+    "human": "user",
+    "gpt": "assistant",
+    "bot": "assistant",
+    "model": "assistant",
+    "function": "tool",
+    "observation": "tool",
+}
+
+
+def _flatten_content_blocks(
+    content: Any,
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+    if content is None:
+        return "", [], []
+    if isinstance(content, str):
+        return content, [], []
+    if isinstance(content, list):
+        text_parts: list[str] = []
+        tool_calls: list[dict[str, Any]] = []
+        tool_results: list[dict[str, Any]] = []
+        for idx, block in enumerate(content):
+            if isinstance(block, str):
+                text_parts.append(block)
+                continue
+            if not isinstance(block, dict):
+                text_parts.append(json.dumps(block, ensure_ascii=False))
+                continue
+            btype = str(block.get("type") or "")
+            if btype == "text" and isinstance(block.get("text"), str):
+                text_parts.append(block["text"])
+            elif btype == "tool_use":
+                tool_calls.append(
+                    {
+                        "id": str(block.get("id") or f"tool_{idx}"),
+                        "type": "function",
+                        "function": {
+                            "name": str(block.get("name") or "tool"),
+                            "arguments": block.get("input") if isinstance(block.get("input"), dict) else {},
+                        },
+                    }
+                )
+            elif btype == "tool_result":
+                inner, _, _ = _flatten_content_blocks(block.get("content"))
+                call_id = block.get("tool_use_id")
+                if call_id is None or call_id == "":
+                    call_id = block.get("id")
+                tool_results.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": str(call_id) if (call_id is not None and call_id != "") else f"tool_{idx}",
+                        "content": inner,
+                    }
+                )
+            else:
+                text_parts.append(json.dumps(block, ensure_ascii=False))
+        return "\n".join(p for p in text_parts if p), tool_calls, tool_results
+    return json.dumps(content, ensure_ascii=False), [], []
+
+
+def _parse_messages(raw: Any, *, system_prompt: Any = None) -> list[dict[str, Any]]:
     if isinstance(raw, list):
         items = raw
     elif isinstance(raw, str):
@@ -52,16 +112,35 @@ def _parse_messages(raw: Any) -> list[dict[str, Any]]:
         raise TypeError(f"Unsupported messages container: {type(raw).__name__}")
     cleaned: list[dict[str, Any]] = []
     for entry in items:
-        if not isinstance(entry, dict) or not entry.get("role"):
+        if not isinstance(entry, dict):
             continue
-        msg: dict[str, Any] = {"role": str(entry["role"])}
-        content = entry.get("content")
-        msg["content"] = "" if content is None else (content if isinstance(content, str) else json.dumps(content, ensure_ascii=False))
+        raw_role = entry.get("role") or entry.get("from")
+        if not raw_role:
+            continue
+        role_str = str(raw_role).strip().lower()
+        role_str = _ROLE_ALIASES.get(role_str, role_str)
+        raw_content = entry.get("content") if "content" in entry else entry.get("value")
+        text, extracted_calls, extracted_results = _flatten_content_blocks(raw_content)
+        if extracted_results:
+            cleaned.extend(extracted_results)
+            if not text and not extracted_calls and not entry.get("tool_calls"):
+                continue
+        msg: dict[str, Any] = {"role": role_str, "content": text}
         for opt_key in ("name", "tool_call_id", "tool_calls"):
             val = entry.get(opt_key)
             if val is not None:
                 msg[opt_key] = val
+        if extracted_calls and not msg.get("tool_calls"):
+            msg["tool_calls"] = extracted_calls
         cleaned.append(msg)
+    if system_prompt is not None:
+        sys_text, _, _ = _flatten_content_blocks(system_prompt)
+        if sys_text:
+            if cleaned and cleaned[0].get("role") == "system":
+                if cleaned[0].get("content") != sys_text:
+                    cleaned.insert(0, {"role": "system", "content": sys_text})
+            else:
+                cleaned.insert(0, {"role": "system", "content": sys_text})
     return cleaned
 
 
@@ -135,8 +214,61 @@ def _tokenize_messages(tokenizer: Any, messages: list[dict[str, Any]]) -> list[i
     return [int(t) for t in ids]
 
 
+def _extract_session_id(row: dict[str, Any], idx: int) -> str:
+    for key in ("session_id", "id"):
+        val = row.get(key)
+        if val is not None and val != "":
+            return str(val)
+    return f"session_{idx}"
+
+
+def _normalize_raw_row(row: dict[str, Any]) -> dict[str, Any]:
+    req = row.get("request")
+    resp = row.get("response")
+    if not isinstance(req, dict):
+        return row
+    out = dict(row)
+    if isinstance(req.get("messages"), list):
+        out["_is_single_request"] = True
+        if out.get("messages") is None:
+            out["messages"] = req["messages"]
+    if out.get("system") is None and req.get("system") is not None:
+        out["system"] = req["system"]
+    if not out.get("model") and req.get("model"):
+        out["model"] = req["model"]
+    if isinstance(resp, dict):
+        usage = resp.get("usage")
+        if isinstance(usage, dict) and out.get("output_tokens") is None and out.get("output_length") is None:
+            comp = usage.get("completion_tokens")
+            if comp is None:
+                comp = usage.get("output_tokens")
+            if comp is not None:
+                out["output_tokens"] = int(comp)
+    return out
+
+
 def _unpack_conversation_row(row: dict[str, Any]) -> list[dict[str, Any]]:
+    row = _normalize_raw_row(row)
     raw_msgs = row.get("messages")
+    sys_prompt = row.get("system")
+    if row.get("_is_single_request"):
+        if isinstance(raw_msgs, list):
+            parsed = _parse_messages(raw_msgs, system_prompt=sys_prompt)
+            clean_row = {k: v for k, v in row.items() if k != "system"}
+            clean_row["messages"] = parsed
+            return [clean_row]
+        return [row]
+    if not isinstance(raw_msgs, list) and isinstance(row.get("conversations"), list):
+        raw_msgs = _parse_messages(row["conversations"], system_prompt=sys_prompt)
+        row = {k: v for k, v in row.items() if k != "system"}
+        row["messages"] = raw_msgs
+    elif isinstance(raw_msgs, list) and (
+        sys_prompt is not None
+        or any(isinstance(m, dict) and isinstance(m.get("content"), list) for m in raw_msgs)
+    ):
+        raw_msgs = _parse_messages(raw_msgs, system_prompt=sys_prompt)
+        row = {k: v for k, v in row.items() if k != "system"}
+        row["messages"] = raw_msgs
     if not isinstance(raw_msgs, list) or not raw_msgs:
         return [row]
     has_turn_metrics = isinstance(row.get("turn_metrics"), list) and len(row["turn_metrics"]) > 0
@@ -193,14 +325,21 @@ def _read_text_trace_rows(input_path: Path) -> dict[str, list[dict[str, Any]]]:
         with opener(input_path, "rt", encoding="utf-8") as stream:
             payload = json.load(stream)
         if isinstance(payload, dict) and isinstance(payload.get("conversations"), list):
-            for idx, conv in enumerate(payload["conversations"]):
-                sid = f"conv_{idx}"
-                for turn in conv:
-                    grouped[sid].append(turn)
+            convs = payload["conversations"]
+            if convs and isinstance(convs[0], list):
+                for idx, conv in enumerate(convs):
+                    sid = f"conv_{idx}"
+                    for turn in conv:
+                        grouped[sid].append(turn)
+                return grouped
+            sid = _extract_session_id(payload, 0)
+            grouped[sid].extend(_unpack_conversation_row(payload))
             return grouped
         rows = payload if isinstance(payload, list) else [payload]
         for idx, row in enumerate(rows):
-            sid = str(row.get("session_id", f"session_{idx}"))
+            if not isinstance(row, dict):
+                raise TypeError(f"{input_path}: expected JSON object at index {idx}")
+            sid = _extract_session_id(row, idx)
             grouped[sid].extend(_unpack_conversation_row(row))
         return grouped
 
@@ -209,13 +348,17 @@ def _read_text_trace_rows(input_path: Path) -> dict[str, list[dict[str, Any]]]:
             stripped = line.strip()
             if not stripped:
                 continue
-            row = json.loads(stripped)
+            try:
+                row = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{input_path}:{idx + 1}: invalid JSON ({exc.msg})") from exc
+            if not isinstance(row, dict):
+                raise TypeError(f"{input_path}:{idx + 1}: expected JSON object per line")
+            sid = _extract_session_id(row, idx)
             if isinstance(row.get("turns"), list):
-                sid = str(row.get("session_id", f"session_{idx}"))
                 for turn in row["turns"]:
                     grouped[sid].append(turn)
             else:
-                sid = str(row.get("session_id", f"session_{idx}"))
                 grouped[sid].extend(_unpack_conversation_row(row))
     return grouped
 
@@ -278,11 +421,14 @@ def convert_text_traces_to_dataset(
 
         for raw in raw_turns:
             stats["turns_seen"] += 1
+            raw = _normalize_raw_row(raw)
             raw_msgs = raw.get("messages") if "messages" in raw else raw.get("input")
+            if raw_msgs is None and isinstance(raw.get("conversations"), list):
+                raw_msgs = raw["conversations"]
             if raw_msgs is None:
                 stats["turns_dropped_empty"] += 1
                 continue
-            full_msgs = _parse_messages(raw_msgs)
+            full_msgs = _parse_messages(raw_msgs, system_prompt=raw.get("system"))
             if not full_msgs:
                 stats["turns_dropped_empty"] += 1
                 continue
@@ -296,7 +442,12 @@ def convert_text_traces_to_dataset(
                 truncated = True
                 stats["turns_truncated_overflow"] += 1
 
-            raw_out = int(raw.get("output_length", raw.get("output_tokens", 32)) or 32)
+            raw_out_val = (
+                raw["output_length"]
+                if "output_length" in raw and raw["output_length"] is not None
+                else raw.get("output_tokens")
+            )
+            raw_out = int(raw_out_val) if raw_out_val is not None else 32
             out_len = max(options.min_output_tokens, raw_out)
             if options.max_output_tokens is not None:
                 out_len = min(out_len, options.max_output_tokens)
