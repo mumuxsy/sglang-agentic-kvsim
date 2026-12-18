@@ -139,6 +139,8 @@ def _run_server_cell(
     enable_cuda_graph: bool,
     cell_dir: Path,
     repeats: int,
+    max_mamba_cache_size: int | None = None,
+    mamba_ssm_dtype: str | None = None,
 ) -> tuple[list[RequestExecutionRecord], RunSummary, list[RunSummary]]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
@@ -181,6 +183,10 @@ def _run_server_cell(
         "--log-level",
         "warning",
     ]
+    if max_mamba_cache_size is not None:
+        cmd.extend(["--max-mamba-cache-size", str(max_mamba_cache_size)])
+    if mamba_ssm_dtype is not None:
+        cmd.extend(["--mamba-ssm-dtype", mamba_ssm_dtype])
     if policy_config is not None:
         cmd.extend(["--radix-eviction-policy-config", json.dumps(policy_config)])
 
@@ -246,6 +252,9 @@ def _sim_config_from_server(
         send_priority=send_priority,
         disable_overlap_schedule=sc.disable_overlap_schedule,
         enable_session_radix_cache=sc.enable_session_radix_cache,
+        max_mamba_cache_size=sc.max_mamba_cache_size,
+        mamba_ssm_dtype=sc.mamba_ssm_dtype,
+        mamba_track_interval=sc.mamba_track_interval,
         predictor=predictor,
     )
 
@@ -267,6 +276,8 @@ def main() -> int:
     parser.add_argument("--max-prefill-tokens", type=int, default=16384)
     parser.add_argument("--max-running-requests", type=int, default=64)
     parser.add_argument("--mem-fraction-static", type=float, default=0.88)
+    parser.add_argument("--max-mamba-cache-size", type=int, default=None)
+    parser.add_argument("--mamba-ssm-dtype", default=None)
     parser.add_argument("--enable-overlap-schedule", action="store_true")
     parser.add_argument("--enable-cuda-graph", action="store_true")
     parser.add_argument("--run-ablations", action="store_true")
@@ -333,6 +344,8 @@ def main() -> int:
                     enable_cuda_graph=args.enable_cuda_graph,
                     cell_dir=cell_dir,
                     repeats=want_repeats,
+                    max_mamba_cache_size=args.max_mamba_cache_size,
+                    mamba_ssm_dtype=args.mamba_ssm_dtype,
                 )
 
             repeat_std_pp: float | None = None

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from array import array
 from dataclasses import dataclass, field
 
@@ -9,6 +10,12 @@ from sglang_agentic_kvsim.trace.token_codec import DeterministicBlockTokenCodec,
 
 from .closed_loop import ClosedLoopAgenticEngine, ScheduledTurnSpec
 from .config import SimulationConfig
+from .custom_policies import (
+    CUSTOM_BACKEND_NAME,
+    register_custom_tree_core_backend,
+    restore_active_custom_strategy,
+    set_active_custom_strategy,
+)
 from .predictor import CalibratedBatchLatencyModel, hisim_predictor_factory
 
 
@@ -91,6 +98,12 @@ def _server_args(config: SimulationConfig):
             hicache_io_backend=config.hicache_io_backend,
             hicache_mem_layout=config.hicache_mem_layout,
         )
+    if config.max_mamba_cache_size is not None:
+        fields["max_mamba_cache_size"] = config.max_mamba_cache_size
+    if config.mamba_ssm_dtype is not None:
+        fields["mamba_ssm_dtype"] = config.mamba_ssm_dtype
+    if config.mamba_track_interval is not None:
+        fields["mamba_track_interval"] = config.mamba_track_interval
     fields.update(
         device="cpu",
         load_format="dummy",
@@ -290,12 +303,28 @@ def run_hisim(dataset: AgenticTraceDataset, config: SimulationConfig):
     PrefillAdder.add_one_req = admit
     Scheduler.process_batch_result = process
     Scheduler.on_idle = idle
-    scheduler = Scheduler(args, PortArgs.init_new(args))
-    scheduler_holder[0] = scheduler
+    prev_backend_env = os.environ.get("SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND")
+    prev_custom_spec = None
+    if config.custom_eviction_strategy is not None:
+        register_custom_tree_core_backend()
+        prev_custom_spec = set_active_custom_strategy(
+            config.custom_eviction_strategy, config.custom_eviction_config
+        )
+        os.environ["SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND"] = CUSTOM_BACKEND_NAME
+    scheduler = None
     try:
+        scheduler = Scheduler(args, PortArgs.init_new(args))
+        scheduler_holder[0] = scheduler
         scheduler.run_event_loop()
     finally:
-        scheduler.release_host_resources()
+        if config.custom_eviction_strategy is not None:
+            restore_active_custom_strategy(prev_custom_spec)
+            if prev_backend_env is None:
+                os.environ.pop("SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND", None)
+            else:
+                os.environ["SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND"] = prev_backend_env
+        if scheduler is not None:
+            scheduler.release_host_resources()
         if torch.distributed.is_initialized():
             torch.distributed.destroy_process_group()
     return [records[rid] for rid in order], effective, latency.get_metrics(), evicted

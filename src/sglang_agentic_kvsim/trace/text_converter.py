@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import gzip
 import json
 from collections import defaultdict
 from dataclasses import dataclass
@@ -21,8 +22,8 @@ from sglang_agentic_kvsim.trace.schema import (
 class TextTraceConversionOptions:
     dataset_name: str
     tokenizer_path: str
-    source_dataset: str = "sammshen/lmcache-agentic-traces"
-    source_license: str = "CC-BY-4.0"
+    source_dataset: str | None = None
+    source_license: str | None = None
     source_revision: str | None = None
     max_sessions: int | None = None
     session_offset: int = 0
@@ -90,9 +91,40 @@ def _extract_delta_messages(
     return tail, recorded_assistant, False, has_structured_assistant
 
 
+def _normalize_messages_for_template(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    normalized: list[dict[str, Any]] = []
+    for msg in messages:
+        if not msg.get("tool_calls"):
+            normalized.append(msg)
+            continue
+        cloned = dict(msg)
+        fixed_calls: list[dict[str, Any]] = []
+        for tc in msg["tool_calls"]:
+            if not isinstance(tc, dict):
+                continue
+            tc_copy = dict(tc)
+            fn = tc_copy.get("function")
+            if isinstance(fn, dict):
+                fn_copy = dict(fn)
+                raw_args = fn_copy.get("arguments")
+                if isinstance(raw_args, str):
+                    try:
+                        parsed = json.loads(raw_args)
+                        fn_copy["arguments"] = parsed if isinstance(parsed, dict) else {"raw": raw_args}
+                    except json.JSONDecodeError:
+                        fn_copy["arguments"] = {"raw": raw_args}
+                elif not isinstance(raw_args, dict):
+                    fn_copy["arguments"] = {}
+                tc_copy["function"] = fn_copy
+            fixed_calls.append(tc_copy)
+        cloned["tool_calls"] = fixed_calls
+        normalized.append(cloned)
+    return normalized
+
+
 def _tokenize_messages(tokenizer: Any, messages: list[dict[str, Any]]) -> list[int]:
     encoded = tokenizer.apply_chat_template(
-        messages,
+        _normalize_messages_for_template(messages),
         tokenize=True,
         add_generation_prompt=True,
     )
@@ -103,10 +135,63 @@ def _tokenize_messages(tokenizer: Any, messages: list[dict[str, Any]]) -> list[i
     return [int(t) for t in ids]
 
 
+def _unpack_conversation_row(row: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_msgs = row.get("messages")
+    if not isinstance(raw_msgs, list) or not raw_msgs:
+        return [row]
+    has_turn_metrics = isinstance(row.get("turn_metrics"), list) and len(row["turn_metrics"]) > 0
+    last_role = raw_msgs[-1].get("role") if isinstance(raw_msgs[-1], dict) else None
+    if not has_turn_metrics and last_role != "assistant":
+        return [row]
+    assistant_indices = [
+        idx for idx, m in enumerate(raw_msgs) if isinstance(m, dict) and m.get("role") == "assistant"
+    ]
+    if not assistant_indices:
+        return [row]
+    metrics_list = row.get("turn_metrics") if has_turn_metrics else []
+    unpacked: list[dict[str, Any]] = []
+    prev_end_ts: float | None = None
+    for turn_pos, asst_idx in enumerate(assistant_indices):
+        prompt_msgs = raw_msgs[:asst_idx]
+        if not prompt_msgs:
+            continue
+        meta = metrics_list[turn_pos] if turn_pos < len(metrics_list) else {}
+        ts = meta.get("timestamp")
+        api_time = float(meta.get("api_time_s") or 0.0)
+        pre_gap = 0.0
+        if prev_end_ts is not None and ts is not None:
+            pre_gap = max(0.0, float(ts) - prev_end_ts)
+        if ts is not None:
+            prev_end_ts = float(ts) + api_time
+        comp_tokens = meta.get("completion_tokens")
+        if comp_tokens is None:
+            asst_content = str(raw_msgs[asst_idx].get("content") or "")
+            comp_tokens = max(16, len(asst_content) // 4)
+        unpacked.append(
+            {
+                "session_id": row.get("session_id"),
+                "model": row.get("model"),
+                "source": row.get("source"),
+                "source_dataset": row.get("source_dataset"),
+                "license": row.get("license"),
+                "source_license": row.get("source_license"),
+                "messages": prompt_msgs,
+                "output_tokens": int(comp_tokens),
+                "pre_gap": pre_gap,
+            }
+        )
+    return unpacked or [row]
+
+
 def _read_text_trace_rows(input_path: Path) -> dict[str, list[dict[str, Any]]]:
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    if input_path.suffix == ".json":
-        payload = json.loads(input_path.read_text(encoding="utf-8"))
+    is_gz = input_path.suffix == ".gz"
+    inner_suffix = Path(input_path.stem).suffix if is_gz else input_path.suffix
+    opener = gzip.open if is_gz else open
+
+    if inner_suffix == ".json":
+        with opener(input_path, "rt", encoding="utf-8") as stream:
+            payload = json.load(stream)
         if isinstance(payload, dict) and isinstance(payload.get("conversations"), list):
             for idx, conv in enumerate(payload["conversations"]):
                 sid = f"conv_{idx}"
@@ -116,10 +201,10 @@ def _read_text_trace_rows(input_path: Path) -> dict[str, list[dict[str, Any]]]:
         rows = payload if isinstance(payload, list) else [payload]
         for idx, row in enumerate(rows):
             sid = str(row.get("session_id", f"session_{idx}"))
-            grouped[sid].append(row)
+            grouped[sid].extend(_unpack_conversation_row(row))
         return grouped
 
-    with input_path.open("r", encoding="utf-8") as stream:
+    with opener(input_path, "rt", encoding="utf-8") as stream:
         for idx, line in enumerate(stream):
             stripped = line.strip()
             if not stripped:
@@ -131,7 +216,7 @@ def _read_text_trace_rows(input_path: Path) -> dict[str, list[dict[str, Any]]]:
                     grouped[sid].append(turn)
             else:
                 sid = str(row.get("session_id", f"session_{idx}"))
-                grouped[sid].append(row)
+                grouped[sid].extend(_unpack_conversation_row(row))
     return grouped
 
 
@@ -145,6 +230,26 @@ def convert_text_traces_to_dataset(
     session_ids = list(grouped.keys())[options.session_offset :]
     if options.max_sessions is not None:
         session_ids = session_ids[: options.max_sessions]
+
+    inferred_source: str | None = None
+    inferred_license: str | None = None
+    for sid in session_ids:
+        for raw in grouped[sid]:
+            if inferred_source is None:
+                cand_src = raw.get("source_dataset") or raw.get("source")
+                if isinstance(cand_src, str) and cand_src.strip():
+                    inferred_source = cand_src.strip()
+            if inferred_license is None:
+                cand_lic = raw.get("license") or raw.get("source_license")
+                if isinstance(cand_lic, str) and cand_lic.strip():
+                    inferred_license = cand_lic.strip()
+            if inferred_source is not None and inferred_license is not None:
+                break
+        if inferred_source is not None and inferred_license is not None:
+            break
+
+    effective_source = options.source_dataset or inferred_source or "custom-text-trace"
+    effective_license = options.source_license or inferred_license or "UNKNOWN"
 
     sessions: list[AgenticSession] = []
     stats = {
@@ -252,12 +357,12 @@ def convert_text_traces_to_dataset(
     dataset = AgenticTraceDataset(
         metadata=TraceMetadata(
             dataset_name=options.dataset_name,
-            source_dataset=options.source_dataset,
-            license=options.source_license,
+            source_dataset=effective_source,
+            license=effective_license,
             block_size=16,
             hash_id_scope=HashScope.GLOBAL,
             extra={
-                "source_license": options.source_license,
+                "source_license": effective_license,
                 "source_revision": options.source_revision,
                 "tokenizer_name": Path(options.tokenizer_path).name,
                 "tokenized_from_real_text": True,

@@ -171,6 +171,8 @@ def _collect_pass(
     enable_overlap_schedule: bool,
     collector_mode: Literal["cuda_event", "sync"],
     work_dir: Path,
+    max_mamba_cache_size: int | None = None,
+    mamba_ssm_dtype: str | None = None,
 ) -> tuple[list[dict], list[Any], dict[str, Any]]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
@@ -210,6 +212,16 @@ def _collect_pass(
         f"--chunked-prefill-size={chunked_prefill_size}",
         f"--max-total-tokens={max_total_tokens}",
         f"--mem-fraction-static={mem_fraction_static}",
+        *(
+            [f"--max-mamba-cache-size={max_mamba_cache_size}"]
+            if max_mamba_cache_size is not None
+            else []
+        ),
+        *(
+            [f"--mamba-ssm-dtype={mamba_ssm_dtype}"]
+            if mamba_ssm_dtype is not None
+            else []
+        ),
         f"--admin-api-key={ADMIN_KEY}",
         "--log-level=warning",
     ]
@@ -401,6 +413,8 @@ def calibrate_server_latency(
     enable_overlap_schedule: bool = False,
     collector_mode: Literal["cuda_event", "sync"] = "cuda_event",
     max_outlier_ratio: float = 4.0,
+    max_mamba_cache_size: int | None = None,
+    mamba_ssm_dtype: str | None = None,
 ) -> dict[str, Any]:
     all_steps: list[dict] = []
     pass_records: list[list[Any]] = []
@@ -419,6 +433,8 @@ def calibrate_server_latency(
                 enable_overlap_schedule=enable_overlap_schedule,
                 collector_mode=collector_mode,
                 work_dir=tmp_dir,
+                max_mamba_cache_size=max_mamba_cache_size,
+                mamba_ssm_dtype=mamba_ssm_dtype,
             )
             all_steps.extend(steps)
             pass_records.append(list(recs))
@@ -449,6 +465,8 @@ def calibrate_server_latency(
         "capacities": list(capacities),
         "dataset": Path(dataset_path).name,
         "client_dispatch_gap_ms": dispatch_gap["median_ms"],
+        "max_mamba_cache_size": max_mamba_cache_size,
+        "mamba_ssm_dtype": mamba_ssm_dtype,
     }
     artifact = fit_calibrated_latency_model(clean_steps, model_output, metadata=env_metadata)
     summary: dict[str, Any] = {

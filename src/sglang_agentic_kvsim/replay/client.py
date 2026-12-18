@@ -420,10 +420,21 @@ class ClosedLoopReplayer:
             }
         finished = time.perf_counter()
         if codec is None:
-            if cfg.use_recorded_assistant and turn.recorded_assistant_text is not None:
-                assistant = turn.recorded_assistant_text
-            if assistant is not None:
-                history.append({"role": "assistant", "content": assistant})
+            next_turn = (
+                session.turns[turn.turn_index + 1]
+                if turn.turn_index + 1 < len(session.turns)
+                else None
+            )
+            next_starts_with_assistant = bool(
+                next_turn
+                and next_turn.messages
+                and next_turn.messages[0].get("role") == "assistant"
+            )
+            if not (cfg.use_recorded_assistant and next_starts_with_assistant):
+                if cfg.use_recorded_assistant and turn.recorded_assistant_text is not None:
+                    assistant = turn.recorded_assistant_text
+                if assistant is not None:
+                    history.append({"role": "assistant", "content": assistant})
         return RequestExecutionRecord(
             request_id=turn.turn_id,
             session_id=session.session_id,

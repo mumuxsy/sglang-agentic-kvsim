@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="470" viewBox="0 0 1240 470" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;background:#FFFFFF">
+<rect x="0" y="0" width="1240" height="470" fill="#FFFFFF"/>
+<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">2026 Qwen3.5-4B Hybrid GDN+Full Attention Fidelity &amp; Plug-in Custom Eviction Policies (Live RTX 4090)</text>
+<text x="36" y="54" font-size="12" fill="#475569">Left: Qwen3.5-4B (24 Gated DeltaNet + 8 Full layers) 4x3 MAE = 0.2961 pp (7/12 bit-exact)   |   Right: Live GPU vs Offline Sim across built-in &amp; plug-in policies</text>
+<text x="86" y="82" font-size="13" font-weight="700" fill="#0F172A">A. Qwen3.5-4B Hybrid Attention 4x3 (Solid=Server, Dashed=HiSim)</text>
+<rect x="86" y="94" width="490" height="276" fill="#F8FAFC" stroke="#CBD5E1"/>
+<line x1="86" y1="370.0" x2="576" y2="370.0" stroke="#E2E8F0"/>
+<text x="76" y="374.0" font-size="11" fill="#475569" text-anchor="end">0%</text>
+<line x1="86" y1="301.0" x2="576" y2="301.0" stroke="#E2E8F0"/>
+<text x="76" y="305.0" font-size="11" fill="#475569" text-anchor="end">10%</text>
+<line x1="86" y1="232.0" x2="576" y2="232.0" stroke="#E2E8F0"/>
+<text x="76" y="236.0" font-size="11" fill="#475569" text-anchor="end">20%</text>
+<line x1="86" y1="163.0" x2="576" y2="163.0" stroke="#E2E8F0"/>
+<text x="76" y="167.0" font-size="11" fill="#475569" text-anchor="end">30%</text>
+<line x1="86" y1="94.0" x2="576" y2="94.0" stroke="#E2E8F0"/>
+<text x="76" y="98.0" font-size="11" fill="#475569" text-anchor="end">40%</text>
+<line x1="130.7" y1="94" x2="130.7" y2="370" stroke="#E2E8F0"/>
+<text x="130.7" y="388" font-size="11" fill="#475569" text-anchor="middle">28,672</text>
+<line x1="339.9" y1="94" x2="339.9" y2="370" stroke="#E2E8F0"/>
+<text x="339.9" y="388" font-size="11" fill="#475569" text-anchor="middle">45,056</text>
+<line x1="531.3" y1="94" x2="531.3" y2="370" stroke="#E2E8F0"/>
+<text x="531.3" y="388" font-size="11" fill="#475569" text-anchor="middle">60,048</text>
+<text x="331.0" y="410" font-size="11.5" font-weight="600" fill="#334155" text-anchor="middle">Full-Attention KV Capacity (tokens; max_mamba_cache_size=96)</text>
+<text x="28" y="232.0" font-size="12" font-weight="600" fill="#334155" text-anchor="middle" transform="rotate(-90 28 232.0)">Cache Hit Rate (%)</text>
+<polyline fill="none" stroke="#0284C7" stroke-width="2.4" points="130.7,309.1 339.9,216.1 531.3,152.6"/>
+<polyline fill="none" stroke="#0284C7" stroke-width="2.0" stroke-dasharray="6,4" points="130.7,309.1 339.9,210.8 531.3,148.9"/>
+<circle cx="130.7" cy="309.1" r="3.8" fill="#0284C7"/>
+<circle cx="339.9" cy="216.1" r="3.8" fill="#0284C7"/>
+<circle cx="531.3" cy="152.6" r="3.8" fill="#0284C7"/>
+<circle cx="130.7" cy="309.1" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<circle cx="339.9" cy="210.8" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<circle cx="531.3" cy="148.9" r="4.2" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+<polyline fill="none" stroke="#0D9488" stroke-width="2.4" points="130.7,310.3 339.9,175.2 531.3,182.2"/>
+<polyline fill="none" stroke="#0D9488" stroke-width="2.0" stroke-dasharray="6,4" points="130.7,310.3 339.9,175.2 531.3,182.2"/>
+<circle cx="130.7" cy="310.3" r="3.8" fill="#0D9488"/>
+<circle cx="339.9" cy="175.2" r="3.8" fill="#0D9488"/>
+<circle cx="531.3" cy="182.2" r="3.8" fill="#0D9488"/>
+<circle cx="130.7" cy="310.3" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<circle cx="339.9" cy="175.2" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<circle cx="531.3" cy="182.2" r="4.2" fill="#FFFFFF" stroke="#0D9488" stroke-width="2"/>
+<polyline fill="none" stroke="#D97706" stroke-width="2.4" points="130.7,305.0 339.9,217.5 531.3,149.9"/>
+<polyline fill="none" stroke="#D97706" stroke-width="2.0" stroke-dasharray="6,4" points="130.7,305.0 339.9,212.1 531.3,154.4"/>
+<circle cx="130.7" cy="305.0" r="3.8" fill="#D97706"/>
+<circle cx="339.9" cy="217.5" r="3.8" fill="#D97706"/>
+<circle cx="531.3" cy="149.9" r="3.8" fill="#D97706"/>
+<circle cx="130.7" cy="305.0" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<circle cx="339.9" cy="212.1" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<circle cx="531.3" cy="154.4" r="4.2" fill="#FFFFFF" stroke="#D97706" stroke-width="2"/>
+<polyline fill="none" stroke="#7C3AED" stroke-width="2.4" points="130.7,310.3 339.9,199.7 531.3,148.1"/>
+<polyline fill="none" stroke="#7C3AED" stroke-width="2.0" stroke-dasharray="6,4" points="130.7,310.3 339.9,194.3 531.3,148.1"/>
+<circle cx="130.7" cy="310.3" r="3.8" fill="#7C3AED"/>
+<circle cx="339.9" cy="199.7" r="3.8" fill="#7C3AED"/>
+<circle cx="531.3" cy="148.1" r="3.8" fill="#7C3AED"/>
+<circle cx="130.7" cy="310.3" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<circle cx="339.9" cy="194.3" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<circle cx="531.3" cy="148.1" r="4.2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<rect x="98" y="104" width="218" height="58" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#CBD5E1"/>
+<text x="108" y="122" font-size="10.5" font-weight="700" fill="#0F172A">Hybrid 3-Tier Ablation (12 cells)</text>
+<text x="108" y="138" font-size="10" fill="#64748B">Serial LRU: 62.65 pp | Linear: 1.62 pp</text>
+<text x="108" y="153" font-size="10.5" font-weight="700" fill="#059669">Calibrated Hybrid HiSim: 0.2961 pp</text>
+<line x1="96" y1="434" x2="116" y2="434" stroke="#0284C7" stroke-width="2.6"/>
+<circle cx="106" cy="434" r="3.2" fill="#0284C7"/>
+<text x="121" y="438" font-size="10.5" font-weight="600" fill="#1E293B">LRU (0.44pp)</text>
+<line x1="218" y1="434" x2="238" y2="434" stroke="#0D9488" stroke-width="2.6"/>
+<circle cx="228" cy="434" r="3.2" fill="#0D9488"/>
+<text x="243" y="438" font-size="10.5" font-weight="600" fill="#1E293B">SLRU (0.00pp)</text>
+<line x1="340" y1="434" x2="360" y2="434" stroke="#D97706" stroke-width="2.6"/>
+<circle cx="350" cy="434" r="3.2" fill="#D97706"/>
+<text x="365" y="438" font-size="10.5" font-weight="600" fill="#1E293B">TLRU (0.48pp)</text>
+<line x1="462" y1="434" x2="482" y2="434" stroke="#7C3AED" stroke-width="2.6"/>
+<circle cx="472" cy="434" r="3.2" fill="#7C3AED"/>
+<text x="487" y="438" font-size="10.5" font-weight="600" fill="#1E293B">Priority (0.26pp)</text>
+<text x="668" y="82" font-size="13" font-weight="700" fill="#0F172A">B. Live RTX 4090 Plug-in Policy Gains (Bars=Live GPU, Diamonds=HiSim)</text>
+<rect x="668" y="94" width="536" height="276" fill="#F8FAFC" stroke="#CBD5E1"/>
+<line x1="668" y1="337.1" x2="1204" y2="337.1" stroke="#E2E8F0"/>
+<text x="660" y="341.1" font-size="11" fill="#475569" text-anchor="end">25%</text>
+<line x1="668" y1="271.4" x2="1204" y2="271.4" stroke="#E2E8F0"/>
+<text x="660" y="275.4" font-size="11" fill="#475569" text-anchor="end">35%</text>
+<line x1="668" y1="205.7" x2="1204" y2="205.7" stroke="#E2E8F0"/>
+<text x="660" y="209.7" font-size="11" fill="#475569" text-anchor="end">45%</text>
+<line x1="668" y1="140.0" x2="1204" y2="140.0" stroke="#E2E8F0"/>
+<text x="660" y="144.0" font-size="11" fill="#475569" text-anchor="end">55%</text>
+<rect x="685.3" y="171.7" width="24" height="198.3" rx="2" fill="#94A3B8"/>
+<polygon points="697.3,169.2 701.5,173.4 697.3,177.6 693.1,173.4" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="715.3" y="164.2" width="24" height="205.8" rx="2" fill="#64748B"/>
+<polygon points="727.3,159.7 731.5,163.9 727.3,168.1 723.1,163.9" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="745.3" y="177.8" width="24" height="192.2" rx="2" fill="#7C3AED"/>
+<polygon points="757.3,173.3 761.5,177.5 757.3,181.7 753.1,177.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="775.3" y="155.2" width="24" height="214.8" rx="2" fill="#0284C7" stroke="#0F172A" stroke-width="1.6"/>
+<polygon points="787.3,153.1 791.5,157.3 787.3,161.5 783.1,157.3" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<text x="787.3" y="147.2" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">52.7%</text>
+<rect x="805.3" y="164.5" width="24" height="205.5" rx="2" fill="#0D9488"/>
+<polygon points="817.3,162.5 821.5,166.7 817.3,170.9 813.1,166.7" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<text x="757.3" y="388" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">Weka Matrix @ 45K</text>
+<text x="757.3" y="404" font-size="9.8" font-weight="600" fill="#059669" text-anchor="middle">Best WS-SRPT*: +2.51 pp vs LRU</text>
+<rect x="864.0" y="297.1" width="24" height="72.9" rx="2" fill="#94A3B8"/>
+<polygon points="876.0,278.1 880.2,282.3 876.0,286.5 871.8,282.3" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="894.0" y="273.9" width="24" height="96.1" rx="2" fill="#64748B"/>
+<polygon points="906.0,269.7 910.2,273.9 906.0,278.1 901.8,273.9" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="924.0" y="274.5" width="24" height="95.5" rx="2" fill="#7C3AED"/>
+<polygon points="936.0,268.8 940.2,273.0 936.0,277.2 931.8,273.0" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="954.0" y="277.6" width="24" height="92.4" rx="2" fill="#0284C7"/>
+<polygon points="966.0,273.4 970.2,277.6 966.0,281.8 961.8,277.6" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="984.0" y="266.9" width="24" height="103.1" rx="2" fill="#0D9488" stroke="#0F172A" stroke-width="1.6"/>
+<polygon points="996.0,262.7 1000.2,266.9 996.0,271.1 991.8,266.9" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<text x="996.0" y="258.9" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">35.7%</text>
+<text x="936.0" y="388" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">Weka Held-out @ 28K</text>
+<text x="936.0" y="404" font-size="9.8" font-weight="600" fill="#059669" text-anchor="middle">Best Prio-SLRU*: +4.60 pp vs LRU</text>
+<rect x="1042.7" y="165.7" width="24" height="204.3" rx="2" fill="#94A3B8"/>
+<polygon points="1054.7,161.5 1058.9,165.7 1054.7,169.9 1050.5,165.7" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="1072.7" y="164.8" width="24" height="205.2" rx="2" fill="#64748B"/>
+<polygon points="1084.7,160.6 1088.9,164.8 1084.7,169.0 1080.5,164.8" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="1102.7" y="154.7" width="24" height="215.3" rx="2" fill="#7C3AED"/>
+<polygon points="1114.7,150.9 1118.9,155.1 1114.7,159.3 1110.5,155.1" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="1132.7" y="164.5" width="24" height="205.5" rx="2" fill="#0284C7"/>
+<polygon points="1144.7,160.3 1148.9,164.5 1144.7,168.7 1140.5,164.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="1162.7" y="153.9" width="24" height="216.1" rx="2" fill="#0D9488" stroke="#0F172A" stroke-width="1.6"/>
+<polygon points="1174.7,150.9 1178.9,155.1 1174.7,159.3 1170.5,155.1" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+<text x="1174.7" y="145.9" font-size="9.5" font-weight="700" fill="#0F172A" text-anchor="middle">52.9%</text>
+<text x="1114.7" y="388" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">SWE-bench @ 28K</text>
+<text x="1114.7" y="404" font-size="9.8" font-weight="600" fill="#059669" text-anchor="middle">Best Prio-SLRU*: +1.80 pp vs LRU</text>
+<rect x="676" y="425" width="12" height="12" rx="2" fill="#94A3B8"/>
+<text x="693" y="435" font-size="10.5" font-weight="600" fill="#334155">LRU</text>
+<rect x="780" y="425" width="12" height="12" rx="2" fill="#64748B"/>
+<text x="797" y="435" font-size="10.5" font-weight="600" fill="#334155">SLRU</text>
+<rect x="884" y="425" width="12" height="12" rx="2" fill="#7C3AED"/>
+<text x="901" y="435" font-size="10.5" font-weight="600" fill="#334155">Priority</text>
+<rect x="988" y="425" width="12" height="12" rx="2" fill="#0284C7"/>
+<text x="1005" y="435" font-size="10.5" font-weight="600" fill="#334155">WS-SRPT*</text>
+<rect x="1092" y="425" width="12" height="12" rx="2" fill="#0D9488"/>
+<text x="1109" y="435" font-size="10.5" font-weight="600" fill="#334155">Prio-SLRU*</text>
+</svg>

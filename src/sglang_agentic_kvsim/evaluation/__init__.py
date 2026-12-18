@@ -1,5 +1,13 @@
 from .baselines import run_naive_serial_lru_baseline
-from .divergence import DivergencePoint, DivergenceReport, locate_first_divergence
+from .divergence import (
+    DivergencePoint,
+    DivergenceReport,
+    DivergenceRootCause,
+    MissAttributionSummary,
+    classify_divergence_root_cause,
+    compute_miss_attribution,
+    locate_first_divergence,
+)
 from .metrics import (
     MatrixCellResult,
     MatrixEvaluationReport,
@@ -42,9 +50,11 @@ __all__ = [
     "CapacityRecommendation",
     "DivergencePoint",
     "DivergenceReport",
+    "DivergenceRootCause",
     "GroupRegretEntry",
     "MatrixCellResult",
     "MatrixEvaluationReport",
+    "MissAttributionSummary",
     "MrcCapacityPoint",
     "PolicyRankingAlignment",
     "PolicySensitivityCell",
@@ -54,8 +64,10 @@ __all__ = [
     "TargetCapacityPlan",
     "assess_capacity_sensitivity",
     "build_capacity_plan",
+    "classify_divergence_root_cause",
     "compare_runs",
     "compute_exact_lru_mrc",
+    "compute_miss_attribution",
     "compute_shards_mrc",
     "compute_token_weighted_hit_rate",
     "evaluate_matrix",

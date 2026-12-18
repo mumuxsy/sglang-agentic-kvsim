@@ -17,6 +17,10 @@ class ModelPreset:
     page_size: int = 16
     chunked_prefill_size: int = 2048
     enable_overlap_schedule: bool = False
+    max_running_requests: int = 64
+    max_mamba_cache_size: int | None = None
+    mamba_ssm_dtype: str | None = None
+    mamba_track_interval: int | None = None
     default_capacities: tuple[int, ...] = (28672, 45056, 65536)
 
 
@@ -65,6 +69,21 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
         enable_overlap_schedule=False,
         default_capacities=(32768, 53248, 77824),
     ),
+    "qwen3.5-4b-rtx4090": ModelPreset(
+        name="qwen3.5-4b-rtx4090",
+        description="Qwen3.5-4B Hybrid Gated DeltaNet + Full Attention (24 linear + 8 full, 262K native) on RTX 4090",
+        model_subpath="models/qwen3_5_4b",
+        predictor_kind="calibrated_ml",
+        profile_filename="qwen3_5_4b_rtx4090_event_latency.json",
+        page_size=16,
+        chunked_prefill_size=2048,
+        enable_overlap_schedule=False,
+        max_running_requests=24,
+        max_mamba_cache_size=96,
+        mamba_ssm_dtype="bfloat16",
+        mamba_track_interval=256,
+        default_capacities=(28672, 45056, 60048),
+    ),
     "qwen3-256k-cpu": ModelPreset(
         name="qwen3-256k-cpu",
         description="28-layer 256K-context config-only linear scaling fixture (no weights needed; 1M slots = 256 GiB Qwen3-32B KV equiv)",
@@ -81,6 +100,7 @@ BUILTIN_PRESETS: dict[str, ModelPreset] = {
 BUILTIN_SAMPLES: dict[str, str] = {
     "sample:weka-mini": "sample/weka_mini.jsonl.gz",
     "sample:swebench-mini": "sample/swebench_mini.jsonl.gz",
+    "sample:deepseek-flash-mini": "sample/deepseek_flash_mini.jsonl.gz",
     "sample:synthetic": "sample/synthetic_reconciliation.json",
 }
 
@@ -149,6 +169,10 @@ def resolve_preset(name: str) -> dict[str, Any]:
         "page_size": preset.page_size,
         "chunked_prefill_size": preset.chunked_prefill_size,
         "enable_overlap_schedule": preset.enable_overlap_schedule,
+        "max_running_requests": preset.max_running_requests,
+        "max_mamba_cache_size": preset.max_mamba_cache_size,
+        "mamba_ssm_dtype": preset.mamba_ssm_dtype,
+        "mamba_track_interval": preset.mamba_track_interval,
         "client_dispatch_gap_ms": 0.0,
         "calibrated_dispatch_gap_ms": calibrated_dispatch_gap_ms,
         "default_capacities": list(preset.default_capacities),

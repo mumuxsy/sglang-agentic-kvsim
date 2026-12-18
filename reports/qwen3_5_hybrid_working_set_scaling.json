@@ -1,0 +1,172 @@
+{
+  "capacities": [
+    45056,
+    98304,
+    163840,
+    262144
+  ],
+  "mamba_slots": 384,
+  "total_wall_s": 48.26,
+  "points": [
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 45056,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.49920925175447267,
+      "compulsory_miss_rate": 0.181279,
+      "capacity_miss_rate": 0.319512,
+      "wall_time_s": 16.285
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 45056,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.2307749332806168,
+      "compulsory_miss_rate": 0.266606,
+      "capacity_miss_rate": 0.502619,
+      "wall_time_s": 17.423
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 98304,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.7186357121676387,
+      "compulsory_miss_rate": 0.170134,
+      "capacity_miss_rate": 0.11123,
+      "wall_time_s": 15.534
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 98304,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.5306414945141841,
+      "compulsory_miss_rate": 0.264703,
+      "capacity_miss_rate": 0.204656,
+      "wall_time_s": 16.374
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 163840,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.8382116734209746,
+      "compulsory_miss_rate": 0.161782,
+      "capacity_miss_rate": 6e-06,
+      "wall_time_s": 15.157
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 163840,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.6953148166452505,
+      "compulsory_miss_rate": 0.24869,
+      "capacity_miss_rate": 0.055995,
+      "wall_time_s": 16.037
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 262144,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.8439693090837205,
+      "compulsory_miss_rate": 0.156025,
+      "capacity_miss_rate": 6e-06,
+      "wall_time_s": 15.112
+    },
+    {
+      "dataset_name": "weka_eval_matrix",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 262144,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.7281802905999802,
+      "compulsory_miss_rate": 0.255733,
+      "capacity_miss_rate": 0.016087,
+      "wall_time_s": 15.746
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 45056,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.01657410325962297,
+      "compulsory_miss_rate": 0.274208,
+      "capacity_miss_rate": 0.709218,
+      "wall_time_s": 16.927
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 45056,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.01074948982838404,
+      "compulsory_miss_rate": 0.274883,
+      "capacity_miss_rate": 0.714368,
+      "wall_time_s": 17.679
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 98304,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.06124131154430687,
+      "compulsory_miss_rate": 0.274208,
+      "capacity_miss_rate": 0.664551,
+      "wall_time_s": 16.052
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 98304,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.040346102791996484,
+      "compulsory_miss_rate": 0.274883,
+      "capacity_miss_rate": 0.684771,
+      "wall_time_s": 16.472
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 163840,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.3379696427540832,
+      "compulsory_miss_rate": 0.274208,
+      "capacity_miss_rate": 0.387822,
+      "wall_time_s": 15.136
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 163840,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.22095647374114508,
+      "compulsory_miss_rate": 0.274883,
+      "capacity_miss_rate": 0.504161,
+      "wall_time_s": 15.67
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_0_6b_full_attn",
+      "kv_slots": 262144,
+      "max_mamba_cache_size": null,
+      "sim_hit_rate": 0.7257918203840752,
+      "compulsory_miss_rate": 0.274208,
+      "capacity_miss_rate": 0.0,
+      "wall_time_s": 14.679
+    },
+    {
+      "dataset_name": "live_deepseek_flash_eval",
+      "arch": "qwen3_5_4b_hybrid_gdn",
+      "kv_slots": 262144,
+      "max_mamba_cache_size": 384,
+      "sim_hit_rate": 0.6162488364831529,
+      "compulsory_miss_rate": 0.274883,
+      "capacity_miss_rate": 0.108868,
+      "wall_time_s": 15.193
+    }
+  ]
+}

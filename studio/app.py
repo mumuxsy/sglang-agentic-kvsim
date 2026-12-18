@@ -39,6 +39,7 @@ POLICY_COLORS = {
 MODEL_KV_KIB_PER_TOKEN = {
     "Qwen3-0.6B (FP16/BF16, 112 KiB/tok)": 112.0,
     "Qwen3-1.7B (BF16 GQA, 112 KiB/tok)": 112.0,
+    "Qwen3.5-4B (Hybrid GDN+Full, 32 KiB/tok full)": 32.0,
     "Qwen3-8B (BF16 GQA, 144 KiB/tok)": 144.0,
     "Qwen3-32B (BF16 GQA, 256 KiB/tok)": 256.0,
     "Qwen3-72B (BF16 GQA, 320 KiB/tok)": 320.0,
@@ -46,6 +47,8 @@ MODEL_KV_KIB_PER_TOKEN = {
 
 MATRIX_REPORTS = {
     "Primary Weka 4x5 (Qwen3-0.6B, 20 cells, MAE 0.273 pp)": "matrix_weka_4x5_report.json",
+    "Qwen3.5-4B Hybrid GDN+Full (Weka 4x3, 12 cells, MAE 0.296 pp)": "qwen3_5_4b_matrix_4x3_report.json",
+    "Qwen3.5-4B Hybrid x Live DeepSeek-Flash (4x2, 8 cells, MAE 0.124 pp)": "qwen3_5_4b_deepseek_flash_4x2_report.json",
     "Real Text SWE-bench OpenHands (Zero-Shot, 12 cells, MAE 0.351 pp)": "swebench_text_4x3_report.json",
     "Frozen Blind Weka (Zero Retrain, 12 cells, MAE 0.638 pp)": "blind_weka_4x3_report.json",
     "Held-out Weka (Qwen3-0.6B, 12 cells, MAE 0.320 pp)": "heldout_weka_4x3_report.json",
@@ -57,12 +60,22 @@ MATRIX_REPORTS = {
 }
 
 SPECIAL_VIEWS = [
+    "Multi-Page (1/16/64) & Multi-Chunk (1K-4K) Generalization",
+    "Plug-in Custom Eviction Policies (Live RTX 4090)",
     "Cross-Config Robustness (LPM / Priority / page=1)",
     "5-Level Mattson / SHARDS MRC Mechanism Ablation",
 ]
 
 MODELSCOPE_SPLITS = {
     "Bundled Sample: weka_mini.jsonl.gz (Local)": ("local", "weka_mini.jsonl.gz"),
+    "Bundled Sample: deepseek_flash_mini.jsonl.gz (Local, Dec-2026)": (
+        "local",
+        "deepseek_flash_mini.jsonl.gz",
+    ),
+    "ModelScope Hub: live_deepseek_flash_eval.jsonl.gz (Live Dec-2026 API, 156 turns, Apache-2.0)": (
+        "ms",
+        "splits/live_deepseek_flash_eval.jsonl.gz",
+    ),
     "ModelScope Hub: swebench_openhands_eval.jsonl.gz (Real Text, 78 turns, CC-BY-4.0)": (
         "ms",
         "splits/swebench_openhands_eval.jsonl.gz",
@@ -201,7 +214,8 @@ def _base_layout(
 
 def _kpi_html() -> str:
     mat = _load_json("matrix_weka_4x5_report.json")
-    swe = _load_json("swebench_text_4x3_report.json")
+    q35 = _load_json("qwen3_5_4b_matrix_4x3_report.json")
+    q35_dsf = _load_json("qwen3_5_4b_deepseek_flash_4x2_report.json")
     hc = _load_json("hicache_l1_l2_report.json")
     reg = _load_json("policy_regret_and_sensitivity.json")
     ab = _load_json("live_ab_ttft.json")
@@ -209,8 +223,9 @@ def _kpi_html() -> str:
     m1_v = f"{mat['matrix']['mae_pp']:.3f} pp" if mat else "N/A"
     m1_s = "20 cells (MaxAE 2.04 pp)" if mat else ""
 
-    m2_v = f"{swe['matrix']['mae_pp']:.3f} pp" if swe else "N/A"
-    m2_s = "SWE-bench 1.27M real tok, 0 retrain" if swe else ""
+    m2_v = f"{q35['matrix']['mae_pp']:.3f} pp" if q35 else "N/A"
+    dsf_s = f"; {q35_dsf['matrix']['mae_pp']:.3f} pp Live API" if q35_dsf else ""
+    m2_s = f"7/12 exact (24 GDN+8 Full{dsf_s})" if q35 else ""
 
     m3_v = f"{hc['weka_matrix']['total_mae_pp']:.3f} pp" if hc else "N/A"
     m3_s = "L1+L2 HiCache (Spearman 1.00)" if hc else ""
@@ -226,16 +241,27 @@ def _kpi_html() -> str:
     if ab:
         d = ab["live_ab_summary"]["delta_recommended_vs_lru"]
         m5_v = f"{d['ttft_mean_change_pct']:.2f}% TTFT"
-        m5_s = f"+{d['hit_rate_gain_pp']:.2f} pp hit, +{d['throughput_gain_pct']:.2f}% tok/s"
+        cp_rep = _load_json("custom_policy_prototyping.json")
+        ws_gain_str = ""
+        if cp_rep:
+            m45 = {
+                v["policy"]: v
+                for v in cp_rep.get("live_gpu_verifications", [])
+                if v.get("dataset_name") == "weka_eval_matrix" and int(v.get("capacity", 0)) == 45056
+            }
+            if "ws_srpt" in m45 and "lru" in m45:
+                ws_gain_pp = (m45["ws_srpt"]["server_hit_rate"] - m45["lru"]["server_hit_rate"]) * 100.0
+                ws_gain_str = f"; WS-SRPT +{ws_gain_pp:.2f} pp"
+        m5_s = f"+{d['hit_rate_gain_pp']:.2f} pp hit{ws_gain_str}"
     else:
         m5_v, m5_s = "N/A", ""
 
     items = [
         ("Primary 4x5 MAE", m1_v, m1_s),
-        ("SWE-bench Zero-Shot", m2_v, m2_s),
+        ("Qwen3.5-4B Hybrid MAE", m2_v, m2_s),
         ("L1+L2 HiCache MAE", m3_v, m3_s),
         ("Policy Regret (±5%)", m4_v, m4_s),
-        ("Live SSE A/B Speedup", m5_v, m5_s),
+        ("Live RTX 4090 Gains", m5_v, m5_s),
     ]
     cells = "".join(
         f"<div class='kv-metric'><div class='kv-metric-k'>{k}</div>"
@@ -481,6 +507,140 @@ def _render_matrix_view(dataset_choice: str):
                 else "FAIL",
             ]
             for r in rows
+        ]
+        return fig_curve, fig_err, fig_ab, table
+
+    if dataset_choice == "Multi-Page (1/16/64) & Multi-Chunk (1K-4K) Generalization":
+        pg = _load_json("page_and_chunk_generalization.json")
+        if not pg:
+            empty = go.Figure()
+            empty.update_layout(**_base_layout("Page/chunk generalization report not available"))
+            return empty, empty, empty, []
+        rows = pg["cells"]
+        labels = [f"p{r['page_size']}/c{r['chunked_prefill_size']}/{r['policy']}" for r in rows]
+        fig_curve = go.Figure()
+        fig_curve.add_trace(
+            go.Bar(name="Live SGLang Server", x=labels, y=[r["server_hit_rate"] * 100.0 for r in rows], marker_color="#0284C7")
+        )
+        fig_curve.add_trace(
+            go.Bar(name="Offline HiSim (Zero Retrain)", x=labels, y=[r["sim_hit_rate"] * 100.0 for r in rows], marker_color="#0D9488")
+        )
+        fig_curve.update_layout(
+            **_base_layout("Multi-Page & Multi-Chunk Hit Rate (45K slots, Qwen3-0.6B)", height=400, margin={"l": 56, "r": 24, "t": 48, "b": 92}),
+            barmode="group",
+            yaxis_title="Hit Rate (%)",
+        )
+        fig_err = go.Figure(
+            go.Bar(
+                x=labels,
+                y=[r["signed_diff_pp"] for r in rows],
+                marker_color=["#0D9488" if r["abs_err_pp"] <= 0.3 else "#0284C7" for r in rows],
+                text=[f"{r['signed_diff_pp']:+.3f}" for r in rows],
+                textposition="outside",
+            )
+        )
+        fig_err.add_hline(y=0, line_color="#475569", line_width=1)
+        fig_err.update_layout(
+            **_base_layout(f"Signed Error (MAE {pg['overall_mae_pp']:.4f} pp, MaxAE {pg['overall_max_abs_err_pp']:.4f} pp)", height=400, margin={"l": 56, "r": 24, "t": 48, "b": 92}),
+            yaxis_title="Signed Error (pp)",
+        )
+        fig_ab = go.Figure()
+        fig_ab.add_trace(
+            go.Bar(name="M0 Cold Miss (%)", x=labels, y=[r["server_miss_attribution"]["compulsory_miss_rate"] * 100.0 for r in rows], marker_color="#94A3B8")
+        )
+        fig_ab.add_trace(
+            go.Bar(name="M2 Capacity Evict (%)", x=labels, y=[r["server_miss_attribution"]["capacity_miss_rate"] * 100.0 for r in rows], marker_color="#EA580C")
+        )
+        fig_ab.update_layout(
+            **_base_layout("M0 Compulsory vs M2 Capacity Miss Attribution", height=310, margin={"l": 56, "r": 24, "t": 44, "b": 84}),
+            barmode="stack",
+            yaxis_title="Share of Prompt Tokens (%)",
+        )
+        table = [
+            [
+                f"page={r['page_size']}, chunk={r['chunked_prefill_size']}",
+                r["policy"].upper(),
+                f"{r['server_hit_rate']*100:.2f}%",
+                f"{r['sim_hit_rate']*100:.2f}%",
+                f"{r['signed_diff_pp']:+.4f} pp",
+                f"{r['abs_err_pp']:.4f} pp",
+                (r.get("root_cause") or {}).get("category", "N/A"),
+                "PASS" if r["abs_err_pp"] <= 5.0 else "FAIL",
+            ]
+            for r in rows
+        ]
+        return fig_curve, fig_err, fig_ab, table
+
+    if dataset_choice == "Plug-in Custom Eviction Policies (Live RTX 4090)":
+        cp = _load_json("custom_policy_prototyping.json")
+        if not cp:
+            empty = go.Figure()
+            empty.update_layout(**_base_layout("Custom policy report not available"))
+            return empty, empty, empty, []
+        ver = cp.get("live_gpu_verifications") or []
+        if not ver:
+            empty = go.Figure()
+            empty.update_layout(**_base_layout("No live GPU verifications recorded in this custom-policy report"))
+            return empty, empty, empty, []
+        sel = [v for v in ver if (v["dataset_name"], int(v["capacity"])) in {("weka_eval_matrix", 45056), ("weka_eval_heldout", 28672), ("swebench_openhands_eval", 28672)}]
+        x_lbls = [f"{v['dataset_name'].replace('_openhands_eval', '').replace('weka_eval_', 'weka_')}@{v['capacity']//1024}K {v['policy']}" for v in sel]
+        fig_curve = go.Figure()
+        fig_curve.add_trace(go.Bar(name="Live RTX 4090 Hit (%)", x=x_lbls, y=[v["server_hit_rate"] * 100.0 for v in sel], marker_color="#0284C7"))
+        fig_curve.add_trace(go.Bar(name="Offline HiSim Hit (%)", x=x_lbls, y=[v["sim_hit_rate"] * 100.0 for v in sel], marker_color="#0D9488"))
+        fig_curve.update_layout(
+            **_base_layout("Live GPU vs Offline HiSim across Built-in & Plug-in Policies", height=400, margin={"l": 56, "r": 24, "t": 48, "b": 100}),
+            barmode="group",
+            yaxis_title="Hit Rate (%)",
+        )
+        custom_only = [v for v in ver if v["kind"] == "custom"]
+        fig_err = go.Figure()
+        if custom_only:
+            c_lbls = [f"{v['dataset_name'].replace('_openhands_eval', '').replace('weka_eval_', 'weka_')}@{v['capacity']//1024}K {v['policy']}" for v in custom_only]
+            c_mae = sum(v["abs_err_pp"] for v in custom_only) / len(custom_only)
+            fig_err.add_trace(
+                go.Bar(
+                    x=c_lbls,
+                    y=[v["abs_err_pp"] for v in custom_only],
+                    marker_color=["#059669" if v["abs_err_pp"] == 0.0 else "#7C3AED" for v in custom_only],
+                    text=[f"{v['abs_err_pp']:.3f}" for v in custom_only],
+                    textposition="outside",
+                )
+            )
+            fig_err.update_layout(
+                **_base_layout(f"Sim-to-Real Abs Error on {len(custom_only)} Plug-in Custom Policy Runs (MAE {c_mae:.4f} pp)", height=400, margin={"l": 56, "r": 24, "t": 48, "b": 100}),
+                yaxis_title="Abs Error (pp)",
+            )
+        else:
+            fig_err.update_layout(
+                **_base_layout("No plug-in custom policy live runs in report", height=400),
+            )
+        m45 = [v for v in ver if v["dataset_name"] == "weka_eval_matrix" and int(v["capacity"]) == 45056]
+        fig_ab = go.Figure(
+            go.Bar(
+                x=[v["policy"] for v in m45],
+                y=[v["server_mean_e2e_ms"] for v in m45],
+                marker_color=["#0D9488" if v["policy"] == "ws_srpt" else "#64748B" for v in m45],
+                text=[f"{v['server_mean_e2e_ms']:.0f} ms" for v in m45],
+                textposition="outside",
+            )
+        )
+        fig_ab.update_layout(
+            **_base_layout("Live RTX 4090 Mean Request E2E Latency on weka_eval_matrix@45K (WS-SRPT -189.5 ms vs LRU)", height=310),
+            yaxis_title="Mean E2E Latency (ms)",
+            yaxis_range=[7400, 8350],
+        )
+        table = [
+            [
+                f"{v['dataset_name']}@{v['capacity']}",
+                f"{v['policy']} ({v['kind']})",
+                f"{v['server_hit_rate']*100:.2f}%",
+                f"{v['sim_hit_rate']*100:.2f}%",
+                f"{v['signed_diff_pp']:+.4f} pp",
+                f"{v['abs_err_pp']:.4f} pp",
+                f"{v['server_mean_e2e_ms']:.1f} ms | {(v.get('root_cause') or {}).get('category', 'N/A')}",
+                "PASS" if v["abs_err_pp"] <= 5.0 else "FAIL",
+            ]
+            for v in ver
         ]
         return fig_curve, fig_err, fig_ab, table
 
@@ -1187,7 +1347,7 @@ def build_demo() -> gr.Blocks:
                 ds_selector = gr.Dropdown(
                     choices=matrix_choices + SPECIAL_VIEWS,
                     value=default_choice,
-                    label="Verified RTX 4090 Ground Truth Suite (164 Live Records / 129 Matrix Cells)",
+                    label="Verified RTX 4090 Ground Truth Suite (224 Live Records / 189 Matrix Cells)",
                 )
                 with gr.Row():
                     curve_plot = gr.Plot(value=init_curve, show_label=False)
@@ -1201,7 +1361,7 @@ def build_demo() -> gr.Blocks:
                         "Sim Hit %",
                         "Signed Error",
                         "Abs Error",
-                        "Repeat Std / Dur Ratio",
+                        "Diagnostics / E2E / Dur Ratio",
                         "Gate",
                     ],
                     value=init_table,

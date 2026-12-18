@@ -6,6 +6,7 @@ import re
 import sys
 import tokenize
 from pathlib import Path
+from statistics import fmean
 
 from sglang_agentic_kvsim.presets import (
     BUILTIN_PRESETS,
@@ -14,6 +15,93 @@ from sglang_agentic_kvsim.presets import (
     resolve_sample_path,
 )
 from sglang_agentic_kvsim.trace import load_dataset
+
+
+def _verify_reports_and_docs(repo: Path, errors: list[str]) -> None:
+    rdir = repo / "reports"
+    q35_weka = json.loads((rdir / "qwen3_5_4b_matrix_4x3_report.json").read_text(encoding="utf-8"))
+    q35_dsf = json.loads((rdir / "qwen3_5_4b_deepseek_flash_4x2_report.json").read_text(encoding="utf-8"))
+    pg = json.loads((rdir / "page_and_chunk_generalization.json").read_text(encoding="utf-8"))
+    cp = json.loads((rdir / "custom_policy_prototyping.json").read_text(encoding="utf-8"))
+
+    pg_cells = pg.get("cells", [])
+    seen_pg: set[tuple[int, int, str, int]] = set()
+    for c in pg_cells:
+        ckey = (int(c["page_size"]), int(c["chunked_prefill_size"]), str(c["policy"]), int(c["max_total_tokens"]))
+        if ckey in seen_pg:
+            errors.append(f"Duplicate page/chunk cell key: {ckey}")
+        seen_pg.add(ckey)
+    pg_mae = fmean(float(c["abs_err_pp"]) for c in pg_cells)
+    if abs(pg_mae - float(pg["overall_mae_pp"])) > 1e-4:
+        errors.append(f"page_and_chunk_generalization MAE mismatch: computed {pg_mae:.6f} vs {pg['overall_mae_pp']}")
+    if not pg.get("passes_gate") or not pg.get("all_integrity_ok") or int(pg.get("total_failed_turns", -1)) != 0:
+        errors.append("page_and_chunk_generalization failed gate/integrity/failed_turns check")
+
+    live_ver = cp.get("live_gpu_verifications", [])
+    custom_only = [v for v in live_ver if v.get("kind") == "custom"]
+    if len(custom_only) != 12:
+        errors.append(f"Expected 12 custom live GPU verifications, got {len(custom_only)}")
+    for v in live_ver:
+        if v.get("server_mean_ttft_ms") == 0.0 or v.get("server_p95_ttft_ms") == 0.0:
+            errors.append(f"Non-streaming custom policy row reports 0.0 TTFT instead of null: {v['dataset_name']}@{v['capacity']} {v['policy']}")
+
+    custom_mae = fmean(float(v["abs_err_pp"]) for v in custom_only)
+    custom_zero_agg = sum(1 for v in custom_only if float(v["abs_err_pp"]) == 0.0)
+    custom_zero_req = sum(
+        1
+        for v in custom_only
+        if (v.get("root_cause") or {}).get("category") == "EXACT_MATCH"
+        and float((v.get("root_cause") or {}).get("evidence", {}).get("request_level_abs_diff_pp", 1.0)) == 0.0
+    )
+    if custom_zero_agg != 4 or custom_zero_req != 2:
+        errors.append(f"Unexpected custom zero counts: agg={custom_zero_agg}, per_req={custom_zero_req}")
+
+    m45 = {
+        v["policy"]: v
+        for v in live_ver
+        if v.get("dataset_name") == "weka_eval_matrix" and int(v.get("capacity", 0)) == 45056
+    }
+    ws_gain_pp = (m45["ws_srpt"]["server_hit_rate"] - m45["lru"]["server_hit_rate"]) * 100.0
+    ws_e2e_delta = m45["ws_srpt"]["server_mean_e2e_ms"] - m45["lru"]["server_mean_e2e_ms"]
+    if abs(ws_gain_pp - 2.508155) > 0.01 or abs(ws_e2e_delta - (-189.52)) > 0.2:
+        errors.append(f"WS-SRPT live delta drift: gain={ws_gain_pp:.4f} pp, e2e={ws_e2e_delta:.2f} ms")
+
+    readme = (repo / "README.md").read_text(encoding="utf-8")
+    tech = (repo / "docs/TECHNICAL_REPORT.md").read_text(encoding="utf-8")
+    data_readme = (repo / "data/README.md").read_text(encoding="utf-8")
+    studio_app = (repo / "studio/app.py").read_text(encoding="utf-8")
+    fig3 = (repo / "docs/figures/fig3_generalization_matrix.svg").read_text(encoding="utf-8")
+
+    expected_tokens = [
+        ("README.md", readme, f"{q35_weka['matrix']['mae_pp']:.4f}"),
+        ("README.md", readme, f"{q35_dsf['matrix']['mae_pp']:.4f}"),
+        ("README.md", readme, f"{pg['overall_mae_pp']:.4f}"),
+        ("README.md", readme, f"{custom_mae:.4f}"),
+        ("README.md", readme, "+2.51 pp"),
+        ("README.md", readme, "4/12"),
+        ("README.md", readme, "224"),
+        ("README.md", readme, "189"),
+        ("docs/TECHNICAL_REPORT.md", tech, "+2.51 pp"),
+        ("docs/TECHNICAL_REPORT.md", tech, "4/12"),
+        ("data/README.md", data_readme, "127,051"),
+        ("studio/app.py", studio_app, "224 Live Records / 189 Matrix Cells"),
+        ("docs/figures/fig3_generalization_matrix.svg", fig3, "4/12 agg-zero / 2 req"),
+    ]
+    for fname, content, token in expected_tokens:
+        if token not in content:
+            errors.append(f"Expected verified metric {token!r} missing from {fname}")
+
+    stale_patterns = [
+        ("README.md", readme, ["5/12 格零误差", "+2.50 pp", "10.89–11.58", "不到 650 KB"]),
+        ("docs/TECHNICAL_REPORT.md", tech, ["+2.50 pp", "5/12 格零误差"]),
+        ("data/README.md", data_readme, ["131,176"]),
+        ("studio/app.py", studio_app, ["164 Live Records", "129 Matrix Cells", "+2.50 pp"]),
+        ("docs/figures/fig3_generalization_matrix.svg", fig3, ["register_tree_core_backend (12 cells, 5/12 exact)"]),
+    ]
+    for fname, content, forbidden_list in stale_patterns:
+        for bad in forbidden_list:
+            if bad in content:
+                errors.append(f"Stale metric/text {bad!r} found in {fname}")
 
 
 def main() -> int:
@@ -31,6 +119,7 @@ def main() -> int:
                     break
 
     local_path_pat = re.compile(r"(?<![.\w])/(?:home|Users)/[A-Za-z0-9_.-]+|(?<![.\w])/data/[^\s\"']*[\u4e00-\u9fff]")
+    secret_pat = re.compile(r"sk-cp-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{28,}")
     for p in sorted(repo.rglob("*")):
         if not p.is_file() or any(x in p.parts for x in (".git", "__pycache__", ".ruff_cache", ".pytest_cache")):
             continue
@@ -39,6 +128,8 @@ def main() -> int:
         txt = p.read_text(encoding="utf-8", errors="ignore")
         if local_path_pat.search(txt):
             errors.append(f"Local path leak in {p.relative_to(repo)}")
+        if secret_pat.search(txt):
+            errors.append(f"Potential API secret leak in {p.relative_to(repo)}")
 
     for md_rel in ("README.md", "docs/TECHNICAL_REPORT.md", "data/README.md", "upstream_prs/PATCH_VERIFICATION.md"):
         md_path = repo / md_rel
@@ -64,6 +155,8 @@ def main() -> int:
         ds = load_dataset(path)
         if "swebench" in uri and ds.metadata.license != "CC-BY-4.0":
             errors.append(f"{uri} top-level license is {ds.metadata.license!r}, expected 'CC-BY-4.0'")
+        if "deepseek" in uri and ds.metadata.license != "Apache-2.0":
+            errors.append(f"{uri} top-level license is {ds.metadata.license!r}, expected 'Apache-2.0'")
 
     manifest = json.loads((repo / "reports/dataset_manifest.json").read_text(encoding="utf-8"))
     for section in ("splits", "samples"):
@@ -74,20 +167,30 @@ def main() -> int:
             if not isinstance(entry, dict) or not entry.get("sha256"):
                 continue
             fname = Path(entry.get("path", "")).name
+            declared_lic = entry.get("license")
+            found_any = False
             for candidate in (
                 outer_datasets / fname,
                 repo / "data/sample" / fname,
                 repo / "src/sglang_agentic_kvsim/assets/sample" / fname,
             ):
                 if candidate.is_file():
+                    found_any = True
                     actual = hashlib.sha256(candidate.read_bytes()).hexdigest()
                     if actual != entry["sha256"]:
-                        errors.append(f"Manifest SHA-256 mismatch for {section}.{key} ({candidate.name})")
-                    if "swebench" in key:
+                        errors.append(f"Manifest SHA-256 mismatch for {section}.{key} ({candidate})")
+                    if declared_lic:
                         ds = load_dataset(candidate)
-                        if ds.metadata.license != "CC-BY-4.0":
-                            errors.append(f"{candidate.name} top-level license is {ds.metadata.license!r}")
-                    break
+                        if ds.metadata.license != declared_lic:
+                            errors.append(
+                                f"{candidate} top-level license is {ds.metadata.license!r}, expected {declared_lic!r}"
+                            )
+            if section == "samples" and not found_any:
+                errors.append(f"Bundled sample missing for manifest entry {section}.{key}: {fname}")
+            if section == "splits" and outer_datasets.is_dir() and not found_any:
+                errors.append(f"Outer split missing for manifest entry {section}.{key}: {fname}")
+
+    _verify_reports_and_docs(repo, errors)
 
     if errors:
         print("RELEASE VERIFICATION FAILED:", file=sys.stderr)

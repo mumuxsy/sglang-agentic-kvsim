@@ -75,11 +75,19 @@ def run_closed_loop_simulation(
         for r in records
     )
     cached_host = sum(r.cached_tokens_host or 0 for r in records)
+    extra = {"predictor": metrics, "evicted_tokens": evicted}
+    if config.custom_eviction_strategy is not None:
+        extra["custom_eviction_strategy"] = config.custom_eviction_strategy
+        extra["custom_eviction_config"] = config.custom_eviction_config or {}
     summary = RunSummary(
         runner_kind="hisim",
         dataset_name=dataset.metadata.dataset_name,
-        policy=effective.radix_eviction_policy,
-        policy_config=effective.radix_eviction_policy_config,
+        policy=config.custom_eviction_strategy or effective.radix_eviction_policy,
+        policy_config=(
+            config.custom_eviction_config
+            if config.custom_eviction_strategy is not None
+            else effective.radix_eviction_policy_config
+        ),
         max_total_tokens=effective.max_total_tokens,
         page_size=effective.page_size,
         num_requests=len(records),
@@ -97,7 +105,7 @@ def run_closed_loop_simulation(
         wall_time_s=time.perf_counter() - start,
         predictor_fallback_rate=metrics["fallback_rate"],
         server_config=effective,
-        extra={"predictor": metrics, "evicted_tokens": evicted},
+        extra=extra,
     )
     if output_dir is not None:
         output_dir.mkdir(parents=True, exist_ok=True)

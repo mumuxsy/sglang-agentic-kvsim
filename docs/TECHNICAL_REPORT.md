@@ -55,6 +55,12 @@ python scripts/run_mrc_ablation.py \
 - 若冠军策略在微扰下发生翻转、或前两名差距小于 `0.5 pp`、或任一策略最大摆幅超过 `1.0 pp`（悬崖阈值），即标记为 `UNCERTAIN` 并输出仅包含潜在胜出者的真机复核候选集（2 至 4 个策略，23 组中 14 个不确定组共需复核 41/92 个配置，候选召回率 12/14）。
 - 在 23 个策略×容量组（复用既有 92 格 RTX 4090 真机对照）上，**纯 CPU 直接推荐（零 GPU）**扫描快 `25.8` 倍（`458.4s` vs `11,838s`），将平均遗憾从默认 Always-LRU 的 `1.1650 pp` 降至 `0.4220 pp`（`-63.8%`）；若在 14 个不确定组中叠加真机复核其 41 个候选配置，回顾性风险调整平均遗憾进一步压至 **`0.0931 pp`**（`-92.0%`，最大遗憾 `1.1188 pp`，总耗时按既有运行回算仍比全扫快约 `2.02` 倍）。
 
+### 2.5 混合注意力状态池建模、自动误差归因与插件式自定义淘汰策略
+
+1. **2026 混合架构 `Qwen3.5-4B` 支持**：针对 24 层 Gated DeltaNet 线性注意力加 8 层全注意力的混合结构，我们在配置回读、采集器和仿真器中打通了 `max_mamba_cache_size`、`mamba_ssm_dtype` 与 `mamba_track_interval` 参数，使纯 CPU HiSim 同步还原全注意力 KV 池与线性注意力状态检查点池。RTX 4090 上 12 格 Weka 矩阵取得 **MAE `0.2961 pp`**（7/12 格 `0.0000 pp`），8 格实采 `DeepSeek-Flash` 矩阵取得 **MAE `0.1239 pp`**。
+2. **自动误差归因与 M0/M1/M2 失配拆解**：`kvsim diagnose --miss-attribution` 将任意真机与仿真差异自动划分为七类状态与根因（`EXACT_MATCH`、`WITHIN_TOLERANCE`、`NO_VALID_TURNS`、`INPUT_OR_CONTRACT_MISMATCH`、`CAPACITY_CLIFF_BOUNDARY`、`TIMING_RACE_CONCURRENCY`、`EVICTION_TIE_OR_POLICY_ORDER`），并按精确词元守恒拆解冷启动必然未命中（M0）、主机内存救回（M1）与基于相邻前缀估计的容量逐出未命中（M2，同时报告 `lcp_coverage_ratio` 与归因说明）。
+3. **插件式自定义淘汰策略试验台**：通过 SGLang 官方 `register_tree_core_backend` 接口，无需改动 SGLang 源码即可在纯 CPU 仿真与真实 GPU 服务端运行同一套自定义 `EvictionStrategy` 代码（内置 `ws_srpt`、`priority_slru`、`trunk_slru`、`invested_ws`），在 RTX 4090 上直接验证了 `ws_srpt` 无优先级标签下的 **`+2.51 pp`** 命中率增益（领先本组三种原生对照策略 LRU/SLRU/Priority）与 `-189.5 ms` 端到端加速，以及 `priority_slru` 在留出集与 SWE-bench 上的实机第一表现（12 格自定义策略仿真 MAE `0.2711 pp`，其中 4/12 总体零误差、2/12 逐请求一致）。
+
 ## 3. 完整评测清单与对应报告索引
 
 | 实验维度 | 报告文件 | 关键实测指标 |
@@ -75,3 +81,8 @@ python scripts/run_mrc_ablation.py \
 | 跨配置鲁棒性 (`lpm`/优先级/`page=1`) | [reports/cross_config_verification.md](../reports/cross_config_verification.md) | MAE `1.2861 pp`, `priority=0.0000 pp` |
 | 精确输出对账链（3 套真机） | [reports/e2e_delivery_verification.md](../reports/e2e_delivery_verification.md) | 仿真 vs 记录 84/84 SHA-256 吻合（并发真机贪心重跑 76/84） |
 | 256K 超长上下文与 1M 槽位纯 CPU 扩展 | [reports/scale_256k_cpu.json](../reports/scale_256k_cpu.json) | 16.0s, `1.41 GiB` 内存模拟 `256 GiB` HBM |
+| `Qwen3.5-4B` 混合架构 Weka 4×3（12 格） | [reports/qwen3_5_4b_matrix_4x3_report.md](../reports/qwen3_5_4b_matrix_4x3_report.md) | MAE `0.2961 pp`, MaxAE `0.7883 pp`, `7/12` 格零误差 |
+| `Qwen3.5-4B` × 实采 `DeepSeek-Flash`（8 格） | [reports/qwen3_5_4b_deepseek_flash_4x2_report.md](../reports/qwen3_5_4b_deepseek_flash_4x2_report.md) | MAE `0.1239 pp`, MaxAE `0.3078 pp`（串行误差 `71.53 pp`） |
+| 混合注意力与全注意力工作集扩展对照（CPU） | [reports/qwen3_5_hybrid_working_set_scaling.md](../reports/qwen3_5_hybrid_working_set_scaling.md) | 45K–262K 揭示并发工作集门槛与 262K 下 `10.95–11.58 pp` 架构差值 |
+| 跨页大小（1/16/64）与分块大小（1K–4K）泛化（10 格） | [reports/page_and_chunk_generalization.md](../reports/page_and_chunk_generalization.md) | 5 组合 × 2 策略，MAE `0.2773 pp`（8 格跨配置 `0.3086 pp`），0 失败 |
+| 插件式自定义淘汰策略筛选与实机验证（48 CPU + 30 GPU） | [reports/custom_policy_prototyping.md](../reports/custom_policy_prototyping.md) | 自定义 12 格 MAE `0.2711 pp`（4/12 总体零误差）；`ws_srpt` `+2.51 pp` / `-189.5 ms` E2E |

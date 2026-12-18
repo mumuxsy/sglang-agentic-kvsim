@@ -32,6 +32,9 @@ class EffectiveServerConfig(BaseModel):
     hicache_write_policy: str | None = None
     hicache_io_backend: str | None = None
     hicache_mem_layout: str | None = None
+    max_mamba_cache_size: int | None = None
+    mamba_ssm_dtype: str | None = None
+    mamba_track_interval: int | None = None
 
 
 class PrometheusSnapshot(BaseModel):

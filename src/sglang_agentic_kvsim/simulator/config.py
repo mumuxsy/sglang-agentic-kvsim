@@ -41,6 +41,8 @@ class SimulationConfig(BaseModel):
     tokenizer_path: str | None = None
     eviction_policy: EvictionPolicy = EvictionPolicy.LRU
     eviction_policy_config: dict[str, Any] | None = None
+    custom_eviction_strategy: str | None = None
+    custom_eviction_config: dict[str, Any] | None = None
     max_total_tokens: int = Field(gt=0)
     page_size: int = Field(default=16, gt=0)
     chunked_prefill_size: int | None = 2048
@@ -58,6 +60,9 @@ class SimulationConfig(BaseModel):
     hicache_write_policy: str = "write_through"
     hicache_io_backend: str = "kernel"
     hicache_mem_layout: str = "page_first"
+    max_mamba_cache_size: int | None = Field(default=None, gt=0)
+    mamba_ssm_dtype: str | None = None
+    mamba_track_interval: int | None = Field(default=None, gt=0)
     memory_read_bandwidth_gb: float | None = Field(default=None, gt=0.0)
     memory_write_bandwidth_gb: float | None = Field(default=None, gt=0.0)
     output_mode: OutputReconciliationMode = OutputReconciliationMode.FIXED_HISTORY
@@ -81,4 +86,15 @@ class SimulationConfig(BaseModel):
             protected = self.eviction_policy_config.get("protected_threshold", 2)
             if protected < 1:
                 raise ValueError(f"SLRU protected_threshold must be >= 1, got {protected}")
+        if self.custom_eviction_strategy is not None:
+            from sglang_agentic_kvsim.simulator.custom_policies import CUSTOM_POLICY_SPECS
+
+            key = self.custom_eviction_strategy.strip().lower()
+            if key not in CUSTOM_POLICY_SPECS:
+                available = ", ".join(sorted(CUSTOM_POLICY_SPECS))
+                raise ValueError(
+                    f"Unknown custom_eviction_strategy '{self.custom_eviction_strategy}'. "
+                    f"Available: {available}"
+                )
+            self.custom_eviction_strategy = key
         return self

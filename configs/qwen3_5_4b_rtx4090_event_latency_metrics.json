@@ -1,0 +1,124 @@
+{
+  "environment": {
+    "model_name": "Qwen3.5-4B",
+    "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+    "sglang_version": "1.0.0",
+    "attention_backend": "triton",
+    "collector_mode": "cuda_event",
+    "disable_overlap_schedule": true,
+    "disable_decode_cuda_graph": true,
+    "disable_prefill_cuda_graph": true,
+    "page_size": 16,
+    "chunked_prefill_size": 2048,
+    "capacities": [
+      32768,
+      65536
+    ],
+    "dataset": "weka_calib_train.jsonl.gz",
+    "client_dispatch_gap_ms": 1.6212009795708582,
+    "max_mamba_cache_size": 96,
+    "mamba_ssm_dtype": "bfloat16"
+  },
+  "collector_stats_by_capacity": {
+    "32768": {
+      "collector_mode": "cuda_event",
+      "enable_overlap": false,
+      "sync_calls_during_run": 0,
+      "dropped_events": 0,
+      "events_recorded": 3012,
+      "events_harvested_async": 3012,
+      "events_drained_on_stop": 0,
+      "event_pool_warmed_pairs": 64,
+      "event_pool_extra_allocations": 0,
+      "total_batches": 3012,
+      "total_requests": 126
+    },
+    "65536": {
+      "collector_mode": "cuda_event",
+      "enable_overlap": false,
+      "sync_calls_during_run": 0,
+      "dropped_events": 0,
+      "events_recorded": 2087,
+      "events_harvested_async": 2087,
+      "events_drained_on_stop": 0,
+      "event_pool_warmed_pairs": 64,
+      "event_pool_extra_allocations": 0,
+      "total_batches": 2087,
+      "total_requests": 126
+    }
+  },
+  "client_dispatch_gap": {
+    "median_ms": 1.6212009795708582,
+    "p90_ms": 1.956904015969485,
+    "sample_pairs": 76
+  },
+  "total_raw_steps": 5099,
+  "cold_start_jit_steps_excluded": 3,
+  "outlier_rule": "actual_ms > 4.0 * initial_ridge_pred_ms",
+  "total_steady_state_steps": 5096,
+  "capacities": [
+    32768,
+    65536
+  ],
+  "dataset": "weka_calib_train.jsonl.gz",
+  "modes": {
+    "extend": {
+      "unique_compositions": 371,
+      "intercept_ms": 11.95814399201197,
+      "overhead_ms": 2.2144447423052043,
+      "residual_trees_count": 50,
+      "weights": [
+        0.8334215784530373,
+        0.13036957693245055,
+        0.0,
+        0.0011223732874102708,
+        4.696679113565489e-06
+      ]
+    },
+    "decode": {
+      "unique_compositions": 3178,
+      "intercept_ms": 22.16813728803375,
+      "overhead_ms": 0.9234360742848366,
+      "residual_trees_count": 50,
+      "weights": [
+        0.3080281466150927,
+        0.3080281466150927,
+        2.081187767027093e-06,
+        1.7161775411163193e-05,
+        2.0814038091663207e-06
+      ]
+    }
+  },
+  "validation_80_20_in_calib": {
+    "extend": {
+      "val_steps": 240,
+      "mean_actual_ms": 384.4928363323212,
+      "mae_ms": 2.3885692479230403,
+      "rmse_ms": 5.138187224426104,
+      "mape_pct": 0.7837244803429693
+    },
+    "decode": {
+      "val_steps": 780,
+      "mean_actual_ms": 23.927360363495655,
+      "mae_ms": 0.6042237204870209,
+      "rmse_ms": 0.9438887716851301,
+      "mape_pct": 2.4424529401919184
+    }
+  },
+  "validation_run_holdout": {
+    "extend": {
+      "val_steps": 582,
+      "mean_actual_ms": 375.7119375602486,
+      "mae_ms": 2.5542508579963714,
+      "rmse_ms": 4.388806343867499,
+      "mape_pct": 0.9190495059822399
+    },
+    "decode": {
+      "val_steps": 1504,
+      "mean_actual_ms": 23.919438689313036,
+      "mae_ms": 1.0573776807690782,
+      "rmse_ms": 1.9844052503279757,
+      "mape_pct": 4.115002974378433
+    }
+  }
+}

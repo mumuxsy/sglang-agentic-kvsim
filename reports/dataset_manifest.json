@@ -525,6 +525,82 @@
           "p99": 1.0
         }
       }
+    },
+    "live_deepseek_flash_eval": {
+      "path": "splits/live_deepseek_flash_eval.jsonl.gz",
+      "source_dataset": "live-collected:minimax-coding-plan/DeepSeek-Flash",
+      "license": "Apache-2.0",
+      "tokenizer": "Qwen/Qwen3.5-4B",
+      "sha256": "c36df42191b98f95dc4156de7dfe22401824679f23a64c85fa4ea1b427ac6c62",
+      "stats": {
+        "num_sessions": 16,
+        "num_main_sessions": 16,
+        "num_subagent_sessions": 0,
+        "total_turns": 156,
+        "total_input_tokens": 1351506,
+        "total_output_tokens": 14820,
+        "adjacent_pairs": 140,
+        "strict_append_ratio": 0.0,
+        "partial_branch_ratio": 1.0,
+        "zero_overlap_ratio": 0.0,
+        "length_rollback_ratio": 0.02142857142857143,
+        "isl": {
+          "p50": 8773.0,
+          "p90": 16316.5,
+          "p95": 17555.5,
+          "p99": 18896.749999999996
+        },
+        "osl": {
+          "p50": 96.0,
+          "p90": 96.0,
+          "p95": 96.0,
+          "p99": 96.0
+        },
+        "think_time_s": {
+          "p50": 0.0006852149963378906,
+          "p90": 0.02470874786376953,
+          "p95": 0.03205150365829468,
+          "p99": 0.06159476041793806
+        }
+      }
+    },
+    "deepseek_flash_mini": {
+      "path": "data/sample/deepseek_flash_mini.jsonl.gz",
+      "source_dataset": "live-collected:minimax-coding-plan/DeepSeek-Flash",
+      "license": "Apache-2.0",
+      "tokenizer": "Qwen/Qwen3.5-4B",
+      "sha256": "4866331998b2388cc8ae638b104f8f130400719aafc880a65c92fea49f99a5d3",
+      "stats": {
+        "num_sessions": 3,
+        "num_main_sessions": 3,
+        "num_subagent_sessions": 0,
+        "total_turns": 15,
+        "total_input_tokens": 77749,
+        "total_output_tokens": 1420,
+        "adjacent_pairs": 12,
+        "strict_append_ratio": 0.0,
+        "partial_branch_ratio": 1.0,
+        "zero_overlap_ratio": 0.0,
+        "length_rollback_ratio": 0.0,
+        "isl": {
+          "p50": 5369.0,
+          "p90": 9219.6,
+          "p95": 10589.399999999996,
+          "p99": 12895.479999999998
+        },
+        "osl": {
+          "p50": 96.0,
+          "p90": 96.0,
+          "p95": 96.0,
+          "p99": 96.0
+        },
+        "think_time_s": {
+          "p50": 0.0006849765777587891,
+          "p90": 0.020210361480712882,
+          "p95": 0.03215205669403076,
+          "p99": 0.032889723777770996
+        }
+      }
     }
   },
   "sglang_agentic_trace_export": {

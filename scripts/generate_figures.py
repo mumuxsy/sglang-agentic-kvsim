@@ -603,6 +603,188 @@ def build_fig6_hicache_l1_l2(hicache_rep: dict[str, Any]) -> str:
     return _svg_wrap(w, h, els)
 
 
+def build_fig7_hybrid_and_custom_policies(
+    q35_report: dict[str, Any],
+    custom_report: dict[str, Any],
+) -> str:
+    w, h = 1240, 470
+    mat = q35_report["matrix"]
+    cells = mat["cells"]
+    caps = sorted({int(c["max_total_tokens"]) for c in cells})
+    lookup = {(c["policy"], int(c["max_total_tokens"])): c for c in cells}
+
+    els: list[str] = [
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="#FFFFFF"/>',
+        (
+            '<text x="36" y="34" font-size="18" font-weight="700" fill="#0F172A">'
+            '2026 Qwen3.5-4B Hybrid GDN+Full Attention Fidelity &amp; Plug-in Custom Eviction Policies (Live RTX 4090)</text>'
+        ),
+        (
+            f'<text x="36" y="54" font-size="12" fill="#475569">'
+            f'Left: Qwen3.5-4B (24 Gated DeltaNet + 8 Full layers) 4x3 MAE = {mat["mae_pp"]:.4f} pp (7/12 bit-exact)   |   '
+            'Right: Live GPU vs Offline Sim across built-in &amp; plug-in policies</text>'
+        ),
+    ]
+
+    px0, py0, pw, ph = 86, 94, 490, 276
+    y_min, y_max = 0.0, 40.0
+    x_min, x_max = min(caps) - 3500, max(caps) + 3500
+
+    def sx(cap: float) -> float:
+        return px0 + (cap - x_min) / (x_max - x_min) * pw
+
+    def sy_left(pct: float) -> float:
+        return py0 + ph - (pct - y_min) / (y_max - y_min) * ph
+
+    els.append(
+        f'<text x="{px0}" y="82" font-size="13" font-weight="700" fill="#0F172A">'
+        'A. Qwen3.5-4B Hybrid Attention 4x3 (Solid=Server, Dashed=HiSim)</text>'
+    )
+    els.append(
+        f'<rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#F8FAFC" stroke="#CBD5E1"/>'
+    )
+    for yv in (0, 10, 20, 30, 40):
+        yy = sy_left(yv)
+        els.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0+pw}" y2="{yy:.1f}" stroke="#E2E8F0"/>')
+        els.append(f'<text x="{px0-10}" y="{yy+4:.1f}" font-size="11" fill="#475569" text-anchor="end">{yv}%</text>')
+    for cap in caps:
+        xx = sx(cap)
+        els.append(f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py0+ph}" stroke="#E2E8F0"/>')
+        lbl = f"{cap:,}"
+        els.append(f'<text x="{xx:.1f}" y="{py0+ph+18}" font-size="11" fill="#475569" text-anchor="middle">{lbl}</text>')
+
+    els.append(
+        f'<text x="{px0+pw/2:.1f}" y="{py0+ph+40}" font-size="11.5" font-weight="600" fill="#334155" '
+        'text-anchor="middle">Full-Attention KV Capacity (tokens; max_mamba_cache_size=96)</text>'
+    )
+    els.append(
+        f'<text x="28" y="{py0+ph/2:.1f}" font-size="12" font-weight="600" fill="#334155" '
+        f'text-anchor="middle" transform="rotate(-90 28 {py0+ph/2:.1f})">Cache Hit Rate (%)</text>'
+    )
+
+    for pol in POLICY_ORDER:
+        col = POLICY_COLORS[pol]
+        srv_pts = [(sx(cap), sy_left(lookup[(pol, cap)]["server_hit_rate"] * 100.0)) for cap in caps]
+        sim_pts = [(sx(cap), sy_left(lookup[(pol, cap)]["sim_hit_rate"] * 100.0)) for cap in caps]
+        els.append(
+            f'<polyline fill="none" stroke="{col}" stroke-width="2.4" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in srv_pts)}"/>'
+        )
+        els.append(
+            f'<polyline fill="none" stroke="{col}" stroke-width="2.0" stroke-dasharray="6,4" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in sim_pts)}"/>'
+        )
+        for x, y in srv_pts:
+            els.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="{col}"/>')
+        for x, y in sim_pts:
+            els.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#FFFFFF" stroke="{col}" stroke-width="2"/>')
+
+    els.append(
+        f'<rect x="{px0+12}" y="{py0+10}" width="218" height="58" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#CBD5E1"/>'
+    )
+    els.append(
+        f'<text x="{px0+22}" y="{py0+28}" font-size="10.5" font-weight="700" fill="#0F172A">Hybrid 3-Tier Ablation (12 cells)</text>'
+    )
+    els.append(
+        f'<text x="{px0+22}" y="{py0+44}" font-size="10" fill="#64748B">Serial LRU: 62.65 pp | Linear: 1.62 pp</text>'
+    )
+    els.append(
+        f'<text x="{px0+22}" y="{py0+59}" font-size="10.5" font-weight="700" fill="#059669">Calibrated Hybrid HiSim: {mat["mae_pp"]:.4f} pp</text>'
+    )
+
+    lx, ly = px0 + 10, 434
+    for idx, pol in enumerate(POLICY_ORDER):
+        ox = lx + idx * 122
+        col = POLICY_COLORS[pol]
+        mae_p = mat["per_policy_mae_pp"][pol]
+        els.append(f'<line x1="{ox}" y1="{ly}" x2="{ox+20}" y2="{ly}" stroke="{col}" stroke-width="2.6"/>')
+        els.append(f'<circle cx="{ox+10}" cy="{ly}" r="3.2" fill="{col}"/>')
+        els.append(
+            f'<text x="{ox+25}" y="{ly+4}" font-size="10.5" font-weight="600" fill="#1E293B">'
+            f'{POLICY_LABELS[pol]} ({mae_p:.2f}pp)</text>'
+        )
+
+    rx0, ry0, rw, rh = 668, 94, 536, 276
+    els.append(
+        f'<text x="{rx0}" y="82" font-size="13" font-weight="700" fill="#0F172A">'
+        'B. Live RTX 4090 Plug-in Policy Gains (Bars=Live GPU, Diamonds=HiSim)</text>'
+    )
+    els.append(
+        f'<rect x="{rx0}" y="{ry0}" width="{rw}" height="{rh}" fill="#F8FAFC" stroke="#CBD5E1"/>'
+    )
+
+    live_map = {
+        (v["dataset_name"], int(v["capacity"]), v["policy"]): v
+        for v in custom_report["live_gpu_verifications"]
+    }
+    scenarios = [
+        ("Weka Matrix @ 45K", "weka_eval_matrix", 45056),
+        ("Weka Held-out @ 28K", "weka_eval_heldout", 28672),
+        ("SWE-bench @ 28K", "swebench_openhands_eval", 28672),
+    ]
+    pol_specs = [
+        ("lru", "LRU", "#94A3B8"),
+        ("slru", "SLRU", "#64748B"),
+        ("priority", "Priority", "#7C3AED"),
+        ("ws_srpt", "WS-SRPT*", "#0284C7"),
+        ("priority_slru", "Prio-SLRU*", "#0D9488"),
+    ]
+    ry_min, ry_max = 20.0, 62.0
+
+    def sy_right(pct: float) -> float:
+        return ry0 + rh - (pct - ry_min) / (ry_max - ry_min) * rh
+
+    for yv in (25, 35, 45, 55):
+        yy = sy_right(yv)
+        els.append(f'<line x1="{rx0}" y1="{yy:.1f}" x2="{rx0+rw}" y2="{yy:.1f}" stroke="#E2E8F0"/>')
+        els.append(f'<text x="{rx0-8}" y="{yy+4:.1f}" font-size="11" fill="#475569" text-anchor="end">{yv}%</text>')
+
+    group_w = rw / len(scenarios)
+    bar_w = 24
+    bar_gap = 6
+    total_bars_w = len(pol_specs) * bar_w + (len(pol_specs) - 1) * bar_gap
+    for s_idx, (s_title, ds_name, cap) in enumerate(scenarios):
+        gx_center = rx0 + s_idx * group_w + group_w / 2
+        start_x = gx_center - total_bars_w / 2
+        best_pol = max(pol_specs, key=lambda ps: live_map[(ds_name, cap, ps[0])]["server_hit_rate"])[0]
+        for p_idx, (pkey, _, pcol) in enumerate(pol_specs):
+            v = live_map[(ds_name, cap, pkey)]
+            srv_p = v["server_hit_rate"] * 100.0
+            sim_p = v["sim_hit_rate"] * 100.0
+            bx = start_x + p_idx * (bar_w + bar_gap)
+            by = sy_right(srv_p)
+            bh = ry0 + rh - by
+            stroke = ' stroke="#0F172A" stroke-width="1.6"' if pkey == best_pol else ""
+            els.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w}" height="{bh:.1f}" rx="2" fill="{pcol}"{stroke}/>')
+            dy = sy_right(sim_p)
+            cx = bx + bar_w / 2
+            els.append(
+                f'<polygon points="{cx:.1f},{dy-4.2:.1f} {cx+4.2:.1f},{dy:.1f} {cx:.1f},{dy+4.2:.1f} {cx-4.2:.1f},{dy:.1f}" '
+                f'fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>'
+            )
+            if pkey == best_pol:
+                els.append(
+                    f'<text x="{cx:.1f}" y="{min(by, dy)-8:.1f}" font-size="9.5" font-weight="700" '
+                    f'fill="#0F172A" text-anchor="middle">{srv_p:.1f}%</text>'
+                )
+        els.append(
+            f'<text x="{gx_center:.1f}" y="{ry0+rh+18}" font-size="11" font-weight="700" fill="#0F172A" text-anchor="middle">{_esc(s_title)}</text>'
+        )
+        lru_h = live_map[(ds_name, cap, "lru")]["server_hit_rate"] * 100.0
+        best_h = live_map[(ds_name, cap, best_pol)]["server_hit_rate"] * 100.0
+        best_lbl = {k: lbl for k, lbl, _ in pol_specs}[best_pol]
+        els.append(
+            f'<text x="{gx_center:.1f}" y="{ry0+rh+34}" font-size="9.8" font-weight="600" fill="#059669" text-anchor="middle">'
+            f'Best {best_lbl}: +{best_h - lru_h:.2f} pp vs LRU</text>'
+        )
+
+    rlx = rx0 + 8
+    for p_idx, (_, plbl, pcol) in enumerate(pol_specs):
+        ox = rlx + p_idx * 104
+        els.append(f'<rect x="{ox}" y="{ly-9}" width="12" height="12" rx="2" fill="{pcol}"/>')
+        els.append(f'<text x="{ox+17}" y="{ly+1}" font-size="10.5" font-weight="600" fill="#334155">{_esc(plbl)}</text>')
+
+    return _svg_wrap(w, h, els)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate vector SVG figures directly from verified JSON reports.")
     parser.add_argument("--reports-dir", required=True)
@@ -638,8 +820,32 @@ def main() -> int:
     swe_m = json.loads((rdir / "swebench_text_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
     blind_m = json.loads((rdir / "blind_weka_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
     ld_m = json.loads((rdir / "long_decode_4x3_report.json").read_text(encoding="utf-8"))["matrix"]
+    q35_weka = json.loads((rdir / "qwen3_5_4b_matrix_4x3_report.json").read_text(encoding="utf-8"))
+    q35_dsf = json.loads((rdir / "qwen3_5_4b_deepseek_flash_4x2_report.json").read_text(encoding="utf-8"))
+    pg_gen = json.loads((rdir / "page_and_chunk_generalization.json").read_text(encoding="utf-8"))
+    custom_rep = json.loads((rdir / "custom_policy_prototyping.json").read_text(encoding="utf-8"))
+    custom_only = [v for v in custom_rep.get("live_gpu_verifications", []) if v.get("kind") == "custom"]
+    custom_mae = (
+        sum(float(v["abs_err_pp"]) for v in custom_only) / len(custom_only)
+        if custom_only
+        else 0.0
+    )
+    custom_max = max((float(v["abs_err_pp"]) for v in custom_only), default=0.0)
+    custom_zero_agg = sum(1 for v in custom_only if float(v["abs_err_pp"]) == 0.0)
+    custom_zero_req = sum(
+        1
+        for v in custom_only
+        if (v.get("root_cause") or {}).get("category") == "EXACT_MATCH"
+        and float((v.get("root_cause") or {}).get("evidence", {}).get("request_level_abs_diff_pp", 1.0)) == 0.0
+    )
 
     suites: list[dict[str, Any]] = [
+        {
+            "label": "Qwen3.5-4B Hybrid x Live DeepSeek-Flash",
+            "sub": "156 live Dec-2026 coding turns (8 cells, zero retrain)",
+            "mae_pp": q35_dsf["matrix"]["mae_pp"],
+            "max_ae_pp": q35_dsf["matrix"]["max_abs_error_pp"],
+        },
         {
             "label": "L1+L2 HiCache (GPU + Host DRAM)",
             "sub": "weka_eval_heldout (8 cells, ratio=2.0, Spearman=1.0)",
@@ -647,10 +853,13 @@ def main() -> int:
             "max_ae_pp": hc_wm["total_max_ae_pp"],
         },
         {
-            "label": "Real Text SWE-bench OpenHands (Zero-Shot)",
-            "sub": "1.27M real tokens, 7.8K shared prompt (12 cells, 5/12 exact)",
-            "mae_pp": swe_m["mae_pp"],
-            "max_ae_pp": swe_m["max_abs_error_pp"],
+            "label": "Plug-in Custom Policies (WS-SRPT / Prio-SLRU)",
+            "sub": (
+                f"register_tree_core_backend "
+                f"({len(custom_only)} cells, {custom_zero_agg}/{len(custom_only)} agg-zero / {custom_zero_req} req)"
+            ),
+            "mae_pp": custom_mae,
+            "max_ae_pp": custom_max,
         },
         {
             "label": "Qwen3-0.6B Primary 4x5 Matrix",
@@ -659,22 +868,40 @@ def main() -> int:
             "max_ae_pp": mat["matrix"]["max_abs_error_pp"],
         },
         {
+            "label": "Multi-Page (1/16/64) & Multi-Chunk (1K-4K)",
+            "sub": "10 live RTX 4090 cells, zero retrain, 0 failed turns",
+            "mae_pp": pg_gen["overall_mae_pp"],
+            "max_ae_pp": pg_gen["overall_max_abs_err_pp"],
+        },
+        {
+            "label": "Qwen3.5-4B Hybrid GDN+Full (Weka 4x3)",
+            "sub": "24 linear + 8 full layers (12 cells, 7/12 exact 0.000 pp)",
+            "mae_pp": q35_weka["matrix"]["mae_pp"],
+            "max_ae_pp": q35_weka["matrix"]["max_abs_error_pp"],
+        },
+        {
             "label": "Qwen3-0.6B Held-out 4x3 (Zero Retrain)",
             "sub": "weka_eval_heldout (12 unseen cells)",
             "mae_pp": held["matrix"]["mae_pp"],
             "max_ae_pp": held["matrix"]["max_abs_error_pp"],
         },
         {
-            "label": "Frozen Blind Weka 4x3 (Zero Retrain)",
-            "sub": "disjoint 24% rollback traces (12 cells, 3/3 Top-1 exact)",
-            "mae_pp": blind_m["mae_pp"],
-            "max_ae_pp": blind_m["max_abs_error_pp"],
+            "label": "Real Text SWE-bench OpenHands (Zero-Shot)",
+            "sub": "1.27M real tokens, 7.8K shared prompt (12 cells, 5/12 exact)",
+            "mae_pp": swe_m["mae_pp"],
+            "max_ae_pp": swe_m["max_abs_error_pp"],
         },
         {
             "label": "Long-Decode Regime (192 tok, 32K)",
             "sub": "weka_v3_long_decode (12 unseen cells, zero retrain)",
             "mae_pp": ld_m["mae_pp"],
             "max_ae_pp": ld_m["max_abs_error_pp"],
+        },
+        {
+            "label": "Frozen Blind Weka 4x3 (Zero Retrain)",
+            "sub": "disjoint 24% rollback traces (12 cells, 3/3 Top-1 exact)",
+            "mae_pp": blind_m["mae_pp"],
+            "max_ae_pp": blind_m["max_abs_error_pp"],
         },
         {
             "label": "Compaction & Branching (32K, CUDA-Event)",
@@ -729,7 +956,10 @@ def main() -> int:
         ),
         encoding="utf-8",
     )
-    print(f"Generated 6 vector SVG figures in {odir} (generalization suites={len(suites)}).")
+    (odir / "fig7_hybrid_qwen35_and_custom_policies.svg").write_text(
+        build_fig7_hybrid_and_custom_policies(q35_weka, custom_rep), encoding="utf-8"
+    )
+    print(f"Generated 7 vector SVG figures in {odir} (generalization suites={len(suites)}).")
     return 0
 
 

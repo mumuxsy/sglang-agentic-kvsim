@@ -9,9 +9,13 @@ cleanup() {
 trap cleanup EXIT
 
 export CUDA_VISIBLE_DEVICES=""
-python3 -m venv "$TMP_VENV"
-"$TMP_VENV/bin/pip" install --upgrade pip >/dev/null
-"$TMP_VENV/bin/pip" install "${REPO_DIR}[dev]" >/dev/null
+if command -v uv >/dev/null 2>&1; then
+  uv venv "$TMP_VENV" --quiet
+  uv pip install --python "$TMP_VENV/bin/python" "${REPO_DIR}[dev]" --quiet
+else
+  python3 -m venv "$TMP_VENV"
+  "$TMP_VENV/bin/pip" install --quiet "${REPO_DIR}[dev]"
+fi
 
 (
   cd /tmp
@@ -21,6 +25,7 @@ python3 -m venv "$TMP_VENV"
   "$TMP_VENV/bin/kvsim" demo --no-hisim >/dev/null
   "$TMP_VENV/bin/kvsim" stats --dataset sample:weka-mini >/dev/null
   "$TMP_VENV/bin/kvsim" stats --dataset sample:swebench-mini >/dev/null
+  "$TMP_VENV/bin/kvsim" stats --dataset sample:deepseek-flash-mini >/dev/null
   "$TMP_VENV/bin/kvsim" baseline-serial \
     --dataset sample:synthetic \
     --max-total-tokens 1024 \

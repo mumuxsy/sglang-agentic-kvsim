@@ -1,0 +1,1054 @@
+{
+  "matrix": {
+    "cells": [
+      {
+        "policy": "lru",
+        "max_total_tokens": 28672,
+        "server_hit_rate": 0.008381760791295044,
+        "sim_hit_rate": 0.009423561567614203,
+        "abs_error_pp": 0.104180077632,
+        "signed_error_pp": 0.104180077632,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "slru",
+        "max_total_tokens": 28672,
+        "server_hit_rate": 0.008523824533520383,
+        "sim_hit_rate": 0.009423561567614203,
+        "abs_error_pp": 0.089973703409,
+        "signed_error_pp": 0.089973703409,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "tlru",
+        "max_total_tokens": 28672,
+        "server_hit_rate": 0.008381760791295044,
+        "sim_hit_rate": 0.009423561567614203,
+        "abs_error_pp": 0.104180077632,
+        "signed_error_pp": 0.104180077632,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "priority",
+        "max_total_tokens": 28672,
+        "server_hit_rate": 0.008334406210553265,
+        "sim_hit_rate": 0.009423561567614203,
+        "abs_error_pp": 0.108915535706,
+        "signed_error_pp": 0.108915535706,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "lru",
+        "max_total_tokens": 45056,
+        "server_hit_rate": 0.011696581443219637,
+        "sim_hit_rate": 0.01074948982838404,
+        "abs_error_pp": 0.094709161484,
+        "signed_error_pp": -0.094709161484,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "slru",
+        "max_total_tokens": 45056,
+        "server_hit_rate": 0.013827537576599734,
+        "sim_hit_rate": 0.01074948982838404,
+        "abs_error_pp": 0.307804774822,
+        "signed_error_pp": -0.307804774822,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "tlru",
+        "max_total_tokens": 45056,
+        "server_hit_rate": 0.012466093380273562,
+        "sim_hit_rate": 0.011601872281736078,
+        "abs_error_pp": 0.086422109854,
+        "signed_error_pp": -0.086422109854,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      },
+      {
+        "policy": "priority",
+        "max_total_tokens": 45056,
+        "server_hit_rate": 0.011885999766186758,
+        "sim_hit_rate": 0.01093890815135116,
+        "abs_error_pp": 0.094709161484,
+        "signed_error_pp": -0.094709161484,
+        "server_num_requests": 156,
+        "sim_num_requests": 156,
+        "server_failed": 0,
+        "sim_failed": 0,
+        "server_repeat_std_pp": null,
+        "integrity_ok": true,
+        "integrity_errors": []
+      }
+    ],
+    "mae_pp": 0.12386182525287501,
+    "max_abs_error_pp": 0.307804774822,
+    "passes_gate": true,
+    "passes_excellence": true,
+    "passes_stretch_0_3pp": true,
+    "per_policy_mae_pp": {
+      "lru": 0.099444619558,
+      "slru": 0.19888923911550002,
+      "tlru": 0.095301093743,
+      "priority": 0.101812348595
+    },
+    "per_capacity_mae_pp": {
+      "28672": 0.10181234859475,
+      "45056": 0.14591130191100002
+    },
+    "integrity_errors": []
+  },
+  "plan": {
+    "rankings": [
+      {
+        "max_total_tokens": 28672,
+        "server_best_policy": "slru",
+        "sim_best_policy": "lru",
+        "server_best_hit_rate": 0.008523824533520383,
+        "sim_best_hit_rate": 0.009423561567614203,
+        "spearman": null,
+        "kendall": null
+      },
+      {
+        "max_total_tokens": 45056,
+        "server_best_policy": "slru",
+        "sim_best_policy": "tlru",
+        "server_best_hit_rate": 0.013827537576599734,
+        "sim_best_hit_rate": 0.011601872281736078,
+        "spearman": 0.10540925533894598,
+        "kendall": 0.18257418583505536
+      }
+    ],
+    "recommendations": [
+      {
+        "target_hit_rate": 0.5,
+        "server_min_tokens": null,
+        "server_policy": null,
+        "sim_min_tokens": null,
+        "sim_policy": null
+      },
+      {
+        "target_hit_rate": 0.7,
+        "server_min_tokens": null,
+        "server_policy": null,
+        "sim_min_tokens": null,
+        "sim_policy": null
+      },
+      {
+        "target_hit_rate": 0.85,
+        "server_min_tokens": null,
+        "server_policy": null,
+        "sim_min_tokens": null,
+        "sim_policy": null
+      }
+    ]
+  },
+  "repeat_stats": null,
+  "ablations": [
+    {
+      "tier": "1_naive_serial_page_lru",
+      "mae_pp": 71.5295,
+      "max_abs_error_pp": 71.7398,
+      "passes_gate": false,
+      "passes_excellence": false
+    },
+    {
+      "tier": "2_uncalibrated_linear_closed_loop_hisim",
+      "mae_pp": 0.5148,
+      "max_abs_error_pp": 0.644,
+      "passes_gate": true,
+      "passes_excellence": true
+    },
+    {
+      "tier": "3_calibrated_calibrated_ml_closed_loop_hisim",
+      "mae_pp": 0.1239,
+      "max_abs_error_pp": 0.3078,
+      "passes_gate": true,
+      "passes_excellence": true,
+      "passes_stretch_0_3pp": true
+    }
+  ],
+  "divergences": {
+    "lru@28672": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 3.0010072989971377,
+        "sim_submit_time_s": 3.0,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 26592,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_async_collector:turn_2",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 1792,
+          "delta_tokens": 1728,
+          "server_submit_time_s": 10.62726371199824,
+          "sim_submit_time_s": 10.140930048224602,
+          "evictable_size": 128,
+          "protected_size": 2928,
+          "free_tokens": 4560,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_closed_loop:turn_2",
+          "server_cached_tokens": 320,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -256,
+          "server_submit_time_s": 9.290316586004337,
+          "sim_submit_time_s": 10.944650836674716,
+          "evictable_size": 4720,
+          "protected_size": 4768,
+          "free_tokens": 768,
+          "evicted_tokens_before_admit": 4144
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.0010072989971377,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26592,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [
+        "deepseek-flash_audit_calibration:turn_0"
+      ],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 12,
+      "sim_active_requests": 12,
+      "active_requests_delta": 0,
+      "request_level_abs_diff_pp": 0.151535,
+      "net_signed_diff_pp": 0.10418,
+      "cancellation_gap_pp": 0.047355,
+      "divergent_turn_count": 3,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "EVICTION_TIE_OR_POLICY_ORDER",
+        "severity": "low",
+        "summary": "Turn deepseek-flash_audit_text_converter:turn_0 diverged by -64 tokens without arrival skew or completion-order flip, pointing to tie-breaking, page alignment, or policy config.",
+        "recommended_action": "Check page_size, priority transmission (`--send-priority`), and policy config (SLRU protected_threshold / TLRU threshold & next_prompt_estimate).",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 1.007,
+          "completion_order_flipped": false,
+          "active_requests_delta": 0,
+          "free_tokens_at_admit": 26592,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.151535,
+          "net_signed_diff_pp": 0.10418,
+          "cancellation_gap_pp": 0.047355,
+          "divergent_turn_count": 3,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "slru@28672": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.7519804699986707,
+        "sim_submit_time_s": 2.75,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 26800,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_cli_presets:turn_2",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 1920,
+          "delta_tokens": 1856,
+          "server_submit_time_s": 9.690155717020389,
+          "sim_submit_time_s": 10.9446498830004,
+          "evictable_size": 4144,
+          "protected_size": 4768,
+          "free_tokens": 752,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_closed_loop:turn_2",
+          "server_cached_tokens": 320,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -256,
+          "server_submit_time_s": 9.689765578019433,
+          "sim_submit_time_s": 10.944650836674716,
+          "evictable_size": 4784,
+          "protected_size": 4768,
+          "free_tokens": 704,
+          "evicted_tokens_before_admit": 4080
+        },
+        {
+          "turn_id": "deepseek-flash_audit_closed_loop:turn_3",
+          "server_cached_tokens": 320,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -256,
+          "server_submit_time_s": 16.658663136011455,
+          "sim_submit_time_s": 20.34472334436522,
+          "evictable_size": 9296,
+          "protected_size": 64,
+          "free_tokens": 2752,
+          "evicted_tokens_before_admit": 84400
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.7519804699986707,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26800,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.001550753018819,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26592,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [
+        "deepseek-flash_audit_calibration:turn_0"
+      ],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 11,
+      "sim_active_requests": 11,
+      "active_requests_delta": 0,
+      "request_level_abs_diff_pp": 0.184683,
+      "net_signed_diff_pp": 0.089974,
+      "cancellation_gap_pp": 0.094709,
+      "divergent_turn_count": 5,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "EVICTION_TIE_OR_POLICY_ORDER",
+        "severity": "low",
+        "summary": "Turn deepseek-flash_audit_tests_coverage:turn_0 diverged by -64 tokens without arrival skew or completion-order flip, pointing to tie-breaking, page alignment, or policy config.",
+        "recommended_action": "Check page_size, priority transmission (`--send-priority`), and policy config (SLRU protected_threshold / TLRU threshold & next_prompt_estimate).",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 1.98,
+          "completion_order_flipped": false,
+          "active_requests_delta": 0,
+          "free_tokens_at_admit": 26800,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.184683,
+          "net_signed_diff_pp": 0.089974,
+          "cancellation_gap_pp": 0.094709,
+          "divergent_turn_count": 5,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "tlru@28672": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.5009602300124243,
+        "sim_submit_time_s": 2.5,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 26976,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_cli_presets:turn_2",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 1920,
+          "delta_tokens": 1856,
+          "server_submit_time_s": 9.491534029017203,
+          "sim_submit_time_s": 10.9446498830004,
+          "evictable_size": 4144,
+          "protected_size": 4768,
+          "free_tokens": 752,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_closed_loop:turn_2",
+          "server_cached_tokens": 320,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -256,
+          "server_submit_time_s": 9.491153989016311,
+          "sim_submit_time_s": 10.944650836674716,
+          "evictable_size": 4720,
+          "protected_size": 4768,
+          "free_tokens": 768,
+          "evicted_tokens_before_admit": 4144
+        },
+        {
+          "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.5009602300124243,
+          "sim_submit_time_s": 2.5,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26976,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.7512366810115054,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26800,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.0011485920113046,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26592,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [
+        "deepseek-flash_audit_calibration:turn_0"
+      ],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 9,
+      "sim_active_requests": 10,
+      "active_requests_delta": 1,
+      "request_level_abs_diff_pp": 0.170476,
+      "net_signed_diff_pp": 0.10418,
+      "cancellation_gap_pp": 0.066296,
+      "divergent_turn_count": 5,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "TIMING_RACE_CONCURRENCY",
+        "severity": "low",
+        "summary": "Closed-loop step-time skew (1.0 ms) shifted concurrency or completion order before turn deepseek-flash_audit_replay_client:turn_0 (active_delta=+1, order_flipped=False).",
+        "recommended_action": "Recalibrate step latency on the target GPU with `--collector-mode cuda_event` and verify matching chunked_prefill_size / overlap-schedule flags.",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 0.96,
+          "completion_order_flipped": false,
+          "active_requests_delta": 1,
+          "free_tokens_at_admit": 26976,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.170476,
+          "net_signed_diff_pp": 0.10418,
+          "cancellation_gap_pp": 0.066296,
+          "divergent_turn_count": 5,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "priority@28672": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.75098436101689,
+        "sim_submit_time_s": 2.75,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 26800,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_cli_presets:turn_2",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 1920,
+          "delta_tokens": 1856,
+          "server_submit_time_s": 9.601794545014855,
+          "sim_submit_time_s": 10.9446498830004,
+          "evictable_size": 4144,
+          "protected_size": 4768,
+          "free_tokens": 752,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_closed_loop:turn_2",
+          "server_cached_tokens": 320,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -256,
+          "server_submit_time_s": 9.60141724901041,
+          "sim_submit_time_s": 10.944650836674716,
+          "evictable_size": 4720,
+          "protected_size": 4768,
+          "free_tokens": 768,
+          "evicted_tokens_before_admit": 4144
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.75098436101689,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26800,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.001883531018393,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 26592,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [
+        "deepseek-flash_audit_calibration:turn_0"
+      ],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 11,
+      "sim_active_requests": 11,
+      "active_requests_delta": 0,
+      "request_level_abs_diff_pp": 0.165741,
+      "net_signed_diff_pp": 0.108916,
+      "cancellation_gap_pp": 0.056825,
+      "divergent_turn_count": 4,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "EVICTION_TIE_OR_POLICY_ORDER",
+        "severity": "low",
+        "summary": "Turn deepseek-flash_audit_tests_coverage:turn_0 diverged by -64 tokens without arrival skew or completion-order flip, pointing to tie-breaking, page alignment, or policy config.",
+        "recommended_action": "Check page_size, priority transmission (`--send-priority`), and policy config (SLRU protected_threshold / TLRU threshold & next_prompt_estimate).",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 0.984,
+          "completion_order_flipped": false,
+          "active_requests_delta": 0,
+          "free_tokens_at_admit": 26800,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.165741,
+          "net_signed_diff_pp": 0.108916,
+          "cancellation_gap_pp": 0.056825,
+          "divergent_turn_count": 4,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "lru@45056": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.5005134120001458,
+        "sim_submit_time_s": 2.5,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 43360,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_metrics_integrity:turn_2",
+          "server_cached_tokens": 1152,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -1088,
+          "server_submit_time_s": 12.805318156984868,
+          "sim_submit_time_s": 14.567236182602668,
+          "evictable_size": 2992,
+          "protected_size": 7680,
+          "free_tokens": 1488,
+          "evicted_tokens_before_admit": 1232
+        },
+        {
+          "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.5005134120001458,
+          "sim_submit_time_s": 2.5,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43360,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.7504156659997534,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43184,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.0003659509820864,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 42976,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 10,
+      "sim_active_requests": 10,
+      "active_requests_delta": 0,
+      "request_level_abs_diff_pp": 0.094709,
+      "net_signed_diff_pp": -0.094709,
+      "cancellation_gap_pp": 0.0,
+      "divergent_turn_count": 4,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "EVICTION_TIE_OR_POLICY_ORDER",
+        "severity": "low",
+        "summary": "Turn deepseek-flash_audit_replay_client:turn_0 diverged by -64 tokens without arrival skew or completion-order flip, pointing to tie-breaking, page alignment, or policy config.",
+        "recommended_action": "Check page_size, priority transmission (`--send-priority`), and policy config (SLRU protected_threshold / TLRU threshold & next_prompt_estimate).",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 0.513,
+          "completion_order_flipped": false,
+          "active_requests_delta": 0,
+          "free_tokens_at_admit": 43360,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.094709,
+          "net_signed_diff_pp": -0.094709,
+          "cancellation_gap_pp": 0.0,
+          "divergent_turn_count": 4,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "slru@45056": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.5006642560183536,
+        "sim_submit_time_s": 2.5,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 43360,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_async_collector:turn_3",
+          "server_cached_tokens": 1792,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -1728,
+          "server_submit_time_s": 16.07905436801957,
+          "sim_submit_time_s": 18.861017371515725,
+          "evictable_size": 7936,
+          "protected_size": 64,
+          "free_tokens": 320,
+          "evicted_tokens_before_admit": 42512
+        },
+        {
+          "turn_id": "deepseek-flash_audit_calibration:turn_3",
+          "server_cached_tokens": 1216,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -1152,
+          "server_submit_time_s": 14.890250633005053,
+          "sim_submit_time_s": 17.62969301523711,
+          "evictable_size": 10208,
+          "protected_size": 64,
+          "free_tokens": 880,
+          "evicted_tokens_before_admit": 33712
+        },
+        {
+          "turn_id": "deepseek-flash_audit_metrics_integrity:turn_2",
+          "server_cached_tokens": 1152,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -1088,
+          "server_submit_time_s": 12.876064396026777,
+          "sim_submit_time_s": 14.567236182602668,
+          "evictable_size": 2992,
+          "protected_size": 7680,
+          "free_tokens": 1488,
+          "evicted_tokens_before_admit": 1232
+        },
+        {
+          "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.5006642560183536,
+          "sim_submit_time_s": 2.5,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43360,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.751217152021127,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43184,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.001725655019982,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 42976,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 10,
+      "sim_active_requests": 10,
+      "active_requests_delta": 0,
+      "request_level_abs_diff_pp": 0.307805,
+      "net_signed_diff_pp": -0.307805,
+      "cancellation_gap_pp": 0.0,
+      "divergent_turn_count": 6,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "EVICTION_TIE_OR_POLICY_ORDER",
+        "severity": "medium",
+        "summary": "Turn deepseek-flash_audit_replay_client:turn_0 diverged by -64 tokens without arrival skew or completion-order flip, pointing to tie-breaking, page alignment, or policy config.",
+        "recommended_action": "Check page_size, priority transmission (`--send-priority`), and policy config (SLRU protected_threshold / TLRU threshold & next_prompt_estimate).",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 0.664,
+          "completion_order_flipped": false,
+          "active_requests_delta": 0,
+          "free_tokens_at_admit": 43360,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.307805,
+          "net_signed_diff_pp": -0.307805,
+          "cancellation_gap_pp": 0.0,
+          "divergent_turn_count": 6,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "tlru@45056": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.7507555939955637,
+        "sim_submit_time_s": 2.75,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 43184,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_metrics_integrity:turn_2",
+          "server_cached_tokens": 1152,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -1088,
+          "server_submit_time_s": 12.931264901009854,
+          "sim_submit_time_s": 14.567236182602668,
+          "evictable_size": 2992,
+          "protected_size": 7680,
+          "free_tokens": 1488,
+          "evicted_tokens_before_admit": 1232
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.7507555939955637,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43184,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.0006996440060902,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 42976,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_cli_presets:turn_2",
+          "server_cached_tokens": 1872,
+          "sim_cached_tokens": 1920,
+          "delta_tokens": 48,
+          "server_submit_time_s": 9.569242049008608,
+          "sim_submit_time_s": 11.137146886885679,
+          "evictable_size": 336,
+          "protected_size": 4768,
+          "free_tokens": 17168,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [
+        "deepseek-flash_audit_calibration:turn_0"
+      ],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 11,
+      "sim_active_requests": 11,
+      "active_requests_delta": 0,
+      "request_level_abs_diff_pp": 0.093525,
+      "net_signed_diff_pp": -0.086422,
+      "cancellation_gap_pp": 0.007103,
+      "divergent_turn_count": 4,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "EVICTION_TIE_OR_POLICY_ORDER",
+        "severity": "low",
+        "summary": "Turn deepseek-flash_audit_tests_coverage:turn_0 diverged by -64 tokens without arrival skew or completion-order flip, pointing to tie-breaking, page alignment, or policy config.",
+        "recommended_action": "Check page_size, priority transmission (`--send-priority`), and policy config (SLRU protected_threshold / TLRU threshold & next_prompt_estimate).",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 0.756,
+          "completion_order_flipped": false,
+          "active_requests_delta": 0,
+          "free_tokens_at_admit": 43184,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.093525,
+          "net_signed_diff_pp": -0.086422,
+          "cancellation_gap_pp": 0.007103,
+          "divergent_turn_count": 4,
+          "cliff_swing_pp": null
+        }
+      }
+    },
+    "priority@45056": {
+      "first_divergence": {
+        "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+        "server_cached_tokens": 64,
+        "sim_cached_tokens": 0,
+        "delta_tokens": -64,
+        "server_submit_time_s": 2.5002609100192785,
+        "sim_submit_time_s": 2.5,
+        "evictable_size": 0,
+        "protected_size": 0,
+        "free_tokens": 43360,
+        "evicted_tokens_before_admit": 0
+      },
+      "top_errors": [
+        {
+          "turn_id": "deepseek-flash_audit_metrics_integrity:turn_2",
+          "server_cached_tokens": 1152,
+          "sim_cached_tokens": 64,
+          "delta_tokens": -1088,
+          "server_submit_time_s": 12.828314454993233,
+          "sim_submit_time_s": 14.567236182602668,
+          "evictable_size": 2992,
+          "protected_size": 7680,
+          "free_tokens": 1488,
+          "evicted_tokens_before_admit": 1232
+        },
+        {
+          "turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.5002609100192785,
+          "sim_submit_time_s": 2.5,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43360,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_tests_coverage:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 2.750417039002059,
+          "sim_submit_time_s": 2.75,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 43184,
+          "evicted_tokens_before_admit": 0
+        },
+        {
+          "turn_id": "deepseek-flash_audit_text_converter:turn_0",
+          "server_cached_tokens": 64,
+          "sim_cached_tokens": 0,
+          "delta_tokens": -64,
+          "server_submit_time_s": 3.000676852010656,
+          "sim_submit_time_s": 3.0,
+          "evictable_size": 0,
+          "protected_size": 0,
+          "free_tokens": 42976,
+          "evicted_tokens_before_admit": 0
+        }
+      ],
+      "input_mismatch_turn_ids": [],
+      "missing_on_server": [],
+      "missing_on_sim": [],
+      "failed_turn_ids": [],
+      "server_completion_order": [
+        "deepseek-flash_audit_calibration:turn_0"
+      ],
+      "sim_completion_order": [],
+      "completion_order_flipped": false,
+      "server_active_requests": 9,
+      "sim_active_requests": 10,
+      "active_requests_delta": 1,
+      "request_level_abs_diff_pp": 0.094709,
+      "net_signed_diff_pp": -0.094709,
+      "cancellation_gap_pp": 0.0,
+      "divergent_turn_count": 4,
+      "total_matched_turns": 156,
+      "root_cause": {
+        "category": "TIMING_RACE_CONCURRENCY",
+        "severity": "low",
+        "summary": "Closed-loop step-time skew (0.3 ms) shifted concurrency or completion order before turn deepseek-flash_audit_replay_client:turn_0 (active_delta=+1, order_flipped=False).",
+        "recommended_action": "Recalibrate step latency on the target GPU with `--collector-mode cuda_event` and verify matching chunked_prefill_size / overlap-schedule flags.",
+        "evidence": {
+          "first_turn_id": "deepseek-flash_audit_replay_client:turn_0",
+          "first_delta_tokens": -64,
+          "submit_skew_ms": 0.261,
+          "completion_order_flipped": false,
+          "active_requests_delta": 1,
+          "free_tokens_at_admit": 43360,
+          "evicted_tokens_before_admit": 0,
+          "request_level_abs_diff_pp": 0.094709,
+          "net_signed_diff_pp": -0.094709,
+          "cancellation_gap_pp": 0.0,
+          "divergent_turn_count": 4,
+          "cliff_swing_pp": null
+        }
+      }
+    }
+  }
+}

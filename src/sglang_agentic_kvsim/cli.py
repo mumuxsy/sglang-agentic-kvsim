@@ -12,8 +12,10 @@ from sglang_agentic_kvsim import __version__
 from sglang_agentic_kvsim.doctor import render_doctor_report, run_environment_doctor
 from sglang_agentic_kvsim.evaluation import (
     build_capacity_plan,
+    classify_divergence_root_cause,
     compare_runs,
     compute_exact_lru_mrc,
+    compute_miss_attribution,
     compute_shards_mrc,
     evaluate_matrix,
     locate_first_divergence,
@@ -23,7 +25,12 @@ from sglang_agentic_kvsim.evaluation import (
     run_naive_serial_lru_baseline,
     write_report_bundle,
 )
-from sglang_agentic_kvsim.presets import BUILTIN_PRESETS, list_presets, resolve_preset
+from sglang_agentic_kvsim.presets import (
+    BUILTIN_PRESETS,
+    BUILTIN_SAMPLES,
+    list_presets,
+    resolve_preset,
+)
 from sglang_agentic_kvsim.replay import (
     ClosedLoopReplayer,
     ReplayConfig,
@@ -31,10 +38,12 @@ from sglang_agentic_kvsim.replay import (
     RunSummary,
 )
 from sglang_agentic_kvsim.simulator import (
+    CUSTOM_POLICY_SPECS,
     EvictionPolicy,
     PredictorConfig,
     PredictorKind,
     SimulationConfig,
+    list_custom_policies,
     run_closed_loop_simulation,
 )
 from sglang_agentic_kvsim.simulator.calibration import calibrate_server_latency
@@ -189,6 +198,14 @@ def _apply_preset_defaults(args: argparse.Namespace, *, default_predictor_kind: 
             args.chunked_prefill_size = p["chunked_prefill_size"]
         if hasattr(args, "enable_overlap_schedule") and not args.enable_overlap_schedule:
             args.enable_overlap_schedule = p["enable_overlap_schedule"]
+        if hasattr(args, "max_running_requests") and args.max_running_requests is None:
+            args.max_running_requests = p.get("max_running_requests", 64)
+        if hasattr(args, "max_mamba_cache_size") and args.max_mamba_cache_size is None:
+            args.max_mamba_cache_size = p.get("max_mamba_cache_size")
+        if hasattr(args, "mamba_ssm_dtype") and args.mamba_ssm_dtype is None:
+            args.mamba_ssm_dtype = p.get("mamba_ssm_dtype")
+        if hasattr(args, "mamba_track_interval") and args.mamba_track_interval is None:
+            args.mamba_track_interval = p.get("mamba_track_interval")
         if hasattr(args, "capacities") and not args.capacities:
             args.capacities = p["default_capacities"]
     elif not getattr(args, "model_path", None):
@@ -209,6 +226,8 @@ def _apply_preset_defaults(args: argparse.Namespace, *, default_predictor_kind: 
     else:
         args.predictor_kind = default_predictor_kind
 
+    if hasattr(args, "max_running_requests") and args.max_running_requests is None:
+        args.max_running_requests = 64
     if hasattr(args, "client_dispatch_gap_ms") and args.client_dispatch_gap_ms is None:
         args.client_dispatch_gap_ms = float(p.get("client_dispatch_gap_ms", 0.0)) if p else 0.0
     return p
@@ -234,8 +253,11 @@ def _cmd_presets(args: argparse.Namespace) -> int:
             print(f"  - {r['name']} [{status}]: {r['description']}")
             print(f"    default capacities: {r['default_capacities']}, predictor: {r['predictor_kind']}")
         print("\nBuilt-in sample datasets (usable via --dataset <uri>):")
-        print("  - sample:weka-mini")
-        print("  - sample:synthetic")
+        for uri in sorted(BUILTIN_SAMPLES):
+            print(f"  - {uri}")
+        print("\nPlug-in custom eviction strategies (usable via `kvsim simulate --custom-policy <name>`):")
+        for spec in list_custom_policies():
+            print(f"  - {spec['name']}: {spec['summary']}")
     return 0
 
 
@@ -325,7 +347,11 @@ def _cmd_demo(args: argparse.Namespace) -> int:
         perturbation_scales=(0.95, 1.0, 1.05),
         page_size=preset["page_size"],
         chunked_prefill_size=preset["chunked_prefill_size"],
+        max_running_requests=preset.get("max_running_requests", 64),
         disable_overlap_schedule=not preset["enable_overlap_schedule"],
+        max_mamba_cache_size=preset.get("max_mamba_cache_size"),
+        mamba_ssm_dtype=preset.get("mamba_ssm_dtype"),
+        mamba_track_interval=preset.get("mamba_track_interval"),
         max_workers=args.workers,
     )
     print(render_recommendation_markdown(rec))
@@ -336,6 +362,9 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
     _apply_preset_defaults(args, default_predictor_kind="linear")
     dataset = load_dataset(args.dataset)
     policy_config = json.loads(args.policy_config) if args.policy_config else None
+    custom_policy_config = (
+        json.loads(args.custom_policy_config) if args.custom_policy_config else None
+    )
     predictor = PredictorConfig(
         kind=PredictorKind(args.predictor_kind),
         artifact_path=args.predictor_artifact,
@@ -351,6 +380,8 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         tokenizer_path=args.tokenizer_path,
         eviction_policy=EvictionPolicy(args.policy),
         eviction_policy_config=policy_config,
+        custom_eviction_strategy=args.custom_policy,
+        custom_eviction_config=custom_policy_config,
         max_total_tokens=args.max_total_tokens,
         page_size=args.page_size if args.page_size is not None else 16,
         chunked_prefill_size=args.chunked_prefill_size if args.chunked_prefill_size is not None else 2048,
@@ -358,13 +389,21 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         max_running_requests=args.max_running_requests,
         schedule_policy=args.schedule_policy,
         enable_priority_scheduling=args.enable_priority_scheduling,
-        send_priority=args.send_priority or args.policy == "priority" or args.enable_priority_scheduling,
+        send_priority=(
+            args.send_priority
+            or args.policy == "priority"
+            or args.custom_policy == "priority_slru"
+            or args.enable_priority_scheduling
+        ),
         disable_overlap_schedule=not args.enable_overlap_schedule,
         enable_hierarchical_cache=args.enable_hierarchical_cache,
         hicache_ratio=args.hicache_ratio,
         hicache_size=args.hicache_size,
         hicache_write_policy=args.hicache_write_policy,
         hicache_io_backend=args.hicache_io_backend,
+        max_mamba_cache_size=args.max_mamba_cache_size,
+        mamba_ssm_dtype=args.mamba_ssm_dtype,
+        mamba_track_interval=args.mamba_track_interval,
         memory_read_bandwidth_gb=args.memory_read_bw_gb,
         memory_write_bandwidth_gb=args.memory_write_bw_gb,
         output_mode=OutputReconciliationMode(args.output_mode),
@@ -423,6 +462,8 @@ def _cmd_calibrate_server(args: argparse.Namespace) -> int:
         enable_overlap_schedule=args.enable_overlap_schedule,
         collector_mode=args.collector_mode,
         max_outlier_ratio=args.max_outlier_ratio,
+        max_mamba_cache_size=args.max_mamba_cache_size,
+        mamba_ssm_dtype=args.mamba_ssm_dtype,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
@@ -437,7 +478,29 @@ def _cmd_diagnose(args: argparse.Namespace) -> int:
         token_tolerance=args.tolerance,
         top_k=args.top_k,
     )
-    print(json.dumps(report.to_dict() if hasattr(report, "to_dict") else report.__dict__, default=str, indent=2, ensure_ascii=False))
+    payload = report.to_dict()
+    if args.cliff_swing_pp is not None:
+        payload["root_cause"] = classify_divergence_root_cause(
+            report, cliff_swing_pp=args.cliff_swing_pp
+        ).to_dict()
+    if args.miss_attribution:
+        page_size = args.page_size
+        if page_size is None:
+            sibling = Path(args.server_records).parent / "summary.json"
+            if sibling.is_file():
+                try:
+                    page_size = int(json.loads(sibling.read_text(encoding="utf-8")).get("page_size", 16))
+                except (OSError, ValueError, TypeError):
+                    page_size = 16
+            else:
+                page_size = 16
+        payload["server_miss_attribution"] = compute_miss_attribution(
+            server_records, page_size=page_size
+        ).to_dict()
+        payload["sim_miss_attribution"] = compute_miss_attribution(
+            sim_records, page_size=page_size
+        ).to_dict()
+    print(json.dumps(payload, default=str, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -466,6 +529,9 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         schedule_policy=args.schedule_policy,
         enable_priority_scheduling=args.enable_priority_scheduling,
         disable_overlap_schedule=not args.enable_overlap_schedule,
+        max_mamba_cache_size=args.max_mamba_cache_size,
+        mamba_ssm_dtype=args.mamba_ssm_dtype,
+        mamba_track_interval=args.mamba_track_interval,
         client_dispatch_gap_ms=args.client_dispatch_gap_ms if args.client_dispatch_gap_ms is not None else 0.0,
         uncertainty_margin_pp=args.uncertainty_margin_pp,
         cliff_swing_threshold_pp=args.cliff_swing_threshold_pp,
@@ -578,8 +644,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_txt.add_argument("--output", required=True)
     p_txt.add_argument("--dataset-name", required=True)
     p_txt.add_argument("--tokenizer-path", required=True)
-    p_txt.add_argument("--source-dataset", default="sammshen/lmcache-agentic-traces")
-    p_txt.add_argument("--source-license", default="CC-BY-4.0")
+    p_txt.add_argument("--source-dataset", default=None)
+    p_txt.add_argument("--source-license", default=None)
     p_txt.add_argument("--source-revision", default=None)
     p_txt.add_argument("--max-sessions", type=int, default=None)
     p_txt.add_argument("--session-offset", type=int, default=0)
@@ -632,11 +698,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--tokenizer-path", default=None)
     p_sim.add_argument("--policy", choices=["lru", "slru", "tlru", "priority"], default="lru")
     p_sim.add_argument("--policy-config", default=None)
+    p_sim.add_argument(
+        "--custom-policy",
+        choices=sorted(CUSTOM_POLICY_SPECS),
+        default=None,
+    )
+    p_sim.add_argument("--custom-policy-config", default=None)
     p_sim.add_argument("--max-total-tokens", type=int, required=True)
     p_sim.add_argument("--page-size", type=int, default=None)
     p_sim.add_argument("--chunked-prefill-size", type=int, default=None)
     p_sim.add_argument("--max-prefill-tokens", type=int, default=16384)
-    p_sim.add_argument("--max-running-requests", type=int, default=64)
+    p_sim.add_argument("--max-running-requests", type=int, default=None)
     p_sim.add_argument("--schedule-policy", default="fcfs")
     p_sim.add_argument("--enable-priority-scheduling", action="store_true")
     p_sim.add_argument("--send-priority", action="store_true")
@@ -646,6 +718,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_sim.add_argument("--hicache-size", type=int, default=0)
     p_sim.add_argument("--hicache-write-policy", default="write_through")
     p_sim.add_argument("--hicache-io-backend", default="kernel")
+    p_sim.add_argument("--max-mamba-cache-size", type=int, default=None)
+    p_sim.add_argument("--mamba-ssm-dtype", default=None)
+    p_sim.add_argument("--mamba-track-interval", type=int, default=None)
     p_sim.add_argument("--memory-read-bw-gb", type=float, default=None)
     p_sim.add_argument("--memory-write-bw-gb", type=float, default=None)
     p_sim.add_argument("--output-mode", choices=["fixed_history", "exact_output"], default="fixed_history")
@@ -695,6 +770,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="cuda_event",
     )
     p_calsrv.add_argument("--max-outlier-ratio", type=float, default=4.0)
+    p_calsrv.add_argument("--max-mamba-cache-size", type=int, default=None)
+    p_calsrv.add_argument("--mamba-ssm-dtype", default=None)
     p_calsrv.set_defaults(func=_cmd_calibrate_server)
 
     p_diag = sub.add_parser("diagnose", help="Locate first cache hit divergence between server and simulator")
@@ -702,6 +779,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_diag.add_argument("--sim-records", required=True)
     p_diag.add_argument("--tolerance", type=int, default=0)
     p_diag.add_argument("--top-k", type=int, default=10)
+    p_diag.add_argument("--cliff-swing-pp", type=float, default=None)
+    p_diag.add_argument("--miss-attribution", action="store_true")
+    p_diag.add_argument("--page-size", type=int, default=None)
     p_diag.set_defaults(func=_cmd_diagnose)
 
     p_eval = sub.add_parser("evaluate", help="Evaluate policy x capacity matrix and render report")
@@ -729,7 +809,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--page-size", type=int, default=None)
     p_rec.add_argument("--chunked-prefill-size", type=int, default=None)
     p_rec.add_argument("--max-prefill-tokens", type=int, default=16384)
-    p_rec.add_argument("--max-running-requests", type=int, default=64)
+    p_rec.add_argument("--max-running-requests", type=int, default=None)
+    p_rec.add_argument("--max-mamba-cache-size", type=int, default=None)
+    p_rec.add_argument("--mamba-ssm-dtype", default=None)
+    p_rec.add_argument("--mamba-track-interval", type=int, default=None)
     p_rec.add_argument("--schedule-policy", default="fcfs")
     p_rec.add_argument("--enable-priority-scheduling", action="store_true")
     p_rec.add_argument("--enable-overlap-schedule", action="store_true")
@@ -766,7 +849,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             hint = 'Run `pip install "sglang-agentic-kvsim[modelscope]"` for ms:// datasets.'
         print(f"Error: missing optional dependency ({mod}). {hint}", file=sys.stderr)
         return 2
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         if debug:
             raise
         print(f"Error: {exc}", file=sys.stderr)
